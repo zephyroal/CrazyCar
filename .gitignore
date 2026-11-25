@@ -5,3 +5,14 @@
 IosOutput
 .idea
 logs/
+
+# WeChat Mini Game SDK is vendored locally (about 130 MB); fetch with scripts/setup-wechat-sdk.ps1
+/CrazyCarClient/Assets/WX-WASM-SDK-V2/
+/CrazyCarClient/Assets/WX-WASM-SDK-V2.meta
+/CrazyCarClient/Builds/
+/CrazyCarClient/ServerData/
+/CrazyCarClient/Logs/
+
+# Local CLI/editor scratch output
+/.codely-cli/
+/CrazyCarClient/TextToolDatas/
