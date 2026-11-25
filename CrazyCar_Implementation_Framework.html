@@ -384,6 +384,15 @@ details[open] summary{margin-bottom:8px}
     <a class="lv2" href="#perf-visual" data-target="perf-visual" data-parent="perf">12.2 表现改进</a>
     <a class="lv2" href="#perf-verify" data-target="perf-verify" data-parent="perf">12.3 验证与边界</a>
     <a class="lv2" href="#perf-render" data-target="perf-render" data-parent="perf">12.4 渲染管线与后处理</a>
+
+    <div class="grp">平台迁移</div>
+    <a class="lv1" href="#wx" data-target="wx">13. 微信小游戏迁移</a>
+    <a class="lv2" href="#wx-route" data-target="wx-route" data-parent="wx">13.1 路线与运行约束</a>
+    <a class="lv2" href="#wx-code" data-target="wx-code" data-parent="wx">13.2 工程改造清单</a>
+    <a class="lv2" href="#wx-build" data-target="wx-build" data-parent="wx">13.3 构建入口与产物</a>
+    <a class="lv2" href="#wx-audit" data-target="wx-audit" data-parent="wx">13.4 产物体积审计</a>
+    <a class="lv2" href="#wx-pitfall" data-target="wx-pitfall" data-parent="wx">13.5 踩坑：_main 链接失败</a>
+    <a class="lv2" href="#wx-todo" data-target="wx-todo" data-parent="wx">13.6 上线前待办</a>
   </nav>
   <div class="side-foot"><span>branch master</span><span>2026-11-25</span></div>
 </aside>
@@ -2080,6 +2089,130 @@ npm run test:unit</code></pre>
   <div class="note warn">
     <b>未验证：</b>本机没有 Unity 编辑器，以上参数只做了语法与 API 核对，没有在 Game 视图/真机上看过实际画面与帧时间。阴影距离、Bloom 强度、FXAA 是否开启建议按目标机型再做一轮 A/B。
   </div>
+</section>
+
+<section id="wx">
+  <h2><span class="no">13</span>微信小游戏（WeChat MiniGame）迁移</h2>
+  <p class="lead">目标是把现有 Unity 联机赛车迁到微信小游戏平台。截至 2026-11-25，客户端已完成改造并通过团结引擎 <span class="mono">WeixinMiniGame</span> 目标导出成功（<span class="mono">MINIGAME_EXPORT_RESULT ok=True</span>），产物位于 <span class="mono">CrazyCarClient/Builds/WeixinMiniGame/minigame</span>。</p>
+
+  <h3 id="wx-route">13.1 路线与运行约束</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4>为什么不用 DSH 工坊</h4>
+      <ul>
+        <li><span class="mono">D:\dsh-game-studio</span> 的 <span class="mono">game_studio_export_wechat</span> 面向 three.js / Canvas 单文件小游戏（首包 &lt;4MB，注入 <span class="mono">weapp-adapter.js</span> 后直接产 <span class="mono">game.json</span>）。</li>
+        <li>它没有 IL2CPP → wasm 的转换能力，也无法处理 Addressables/AssetBundle，<b>不能转换 Unity 工程</b>。</li>
+        <li>Unity 侧唯一可行路线：团结引擎 <span class="mono">WeixinMiniGame</span> 构建目标 + 腾讯 <span class="mono">WX-WASM-SDK-V2</span>（<span class="mono">WXConvertCore.DoExport()</span> 负责 WebGL 构建与转换）。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>平台硬约束</h4>
+      <ul>
+        <li>无 UDP：KCP 不可用，联机必须走 WebSocket（wss）。</li>
+        <li>无 <span class="mono">Assembly.Load</span>：HybridCLR 热更在包内不可用，代码需全量进包。</li>
+        <li>无可靠 <span class="mono">BinaryFormatter</span>/文件 IO：设置项改 <span class="mono">PlayerPrefs</span>。</li>
+        <li>无 <span class="mono">NativeShare</span>/<span class="mono">AndroidJavaProxy</span>：分享走微信 API 或隐藏入口。</li>
+        <li>包体：主包 4MB、单个代码包 20MB、单 bundle 5MB。</li>
+        <li>图形：WebGL2 + 线性色彩空间；横屏（<span class="mono">Orientation=1</span>）。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 id="wx-code">13.2 工程改造清单</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>文件</th><th>改动</th><th>原因</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">Scripts/Game/NetworkController.cs</span></td><td><span class="mono">ServerType</span> 增加 <span class="mono">MiniGame</span>；<span class="mono">#if UNITY_MINIGAME</span> 强制 <span class="mono">serverType</span> 与 WebSocket</td><td>小游戏无 UDP，且服务端必须走 443/wss</td></tr>
+      <tr><td><span class="mono">Scripts/Utility/Util.cs</span></td><td><span class="mono">MiniGame</span> 分支：端口 443、<span class="mono">https://</span>、正式域名</td><td>小游戏只允许 https/wss 合法域名</td></tr>
+      <tr><td><span class="mono">Scripts/System/NetworkSystem.cs</span></td><td><span class="mono">NetType</span> setter 在 WebGL/小游戏强制 WebSocket</td><td>兜底，防止配置项把协议改回 KCP</td></tr>
+      <tr><td><span class="mono">Scripts/Command/InitDllCommand.cs</span></td><td>WebGL/小游戏直接返回，不调 <span class="mono">Assembly.Load</span></td><td>平台不支持动态加载程序集</td></tr>
+      <tr><td><span class="mono">Scripts/Model/SettingsModel.cs</span></td><td>改用 <span class="mono">PlayerPrefs</span>（<span class="mono">cc_settings_*</span>）</td><td>无可靠文件 IO</td></tr>
+      <tr><td><span class="mono">Scripts/Utility/PlatformUtil.cs</span></td><td>新增 <span class="mono">Quit()</span> / <span class="mono">OpenUrl()</span>，统一走 <span class="mono">Application.*</span></td><td>避免直接依赖 <span class="mono">Wx</span> 程序集，桌面端也能编译</td></tr>
+      <tr><td><span class="mono">Scripts/UI/ShareBtn.cs</span>、<span class="mono">Game/GameHelper.cs</span>、<span class="mono">Plugins/NativeShare/*</span></td><td>平台守卫追加 <span class="mono">&amp;&amp; !UNITY_MINIGAME</span>；小游戏下隐藏分享按钮</td><td><span class="mono">AndroidJavaProxy</span> 在小游戏目标下不可用（CS1069）</td></tr>
+      <tr><td><span class="mono">Assets/Editor/iOSSceneFix.cs</span></td><td>整体包 <span class="mono">#if UNITY_IOS</span></td><td>微信目标不含 iOS 编辑器模块（CS0234）</td></tr>
+      <tr><td><span class="mono">Assets/Plugins/LitJson/LitJson.asmdef</span></td><td>把项目内 LitJson 抽成独立程序集，并让 <span class="mono">Main.asmdef</span> 引用其 GUID</td><td>SDK 自带 <span class="mono">LitJson.dll</span> 与源码同名类型冲突（CS0433）</td></tr>
+      <tr><td><span class="mono">Assets/Plugins/LitJson/JsonData.cs</span></td><td>补 <span class="mono">ContainsKey(string)</span>、<span class="mono">Remove(string)</span>、<span class="mono">Remove(JsonData)</span></td><td><span class="mono">WXConvertCore</span> 依赖这几个 API</td></tr>
+      <tr><td><span class="mono">Scripts/UI/Login/LoginUI.cs</span></td><td>由 <span class="mono">Assets/HotUpdate</span> 迁入主程序集</td><td>小游戏不能用 HybridCLR 热更程序集</td></tr>
+      <tr><td><span class="mono">System/AddressableSystem.cs</span></td><td><span class="mono">Addressables.InternalIdTransformFunc</span> 把 <span class="mono">{AddressableInfo.BaseUrl}</span> 换成运行时 CDN 地址</td><td>小游戏不能读 <span class="mono">StreamingAssets</span> 本地目录</td></tr>
+      <tr><td><span class="mono">AddressableAssetSettings.asset</span></td><td><span class="mono">Local.LoadPath</span> 由 <span class="mono">Assets/StreamingAssets/[BuildTarget]</span> 改为 <span class="mono">ServerData/[BuildTarget]</span></td><td>资源走 CDN 首包，不打进小游戏包</td></tr>
+      <tr><td><span class="mono">Assets/Editor/MiniGameBuild.cs</span></td><td>新增批处理入口：预检 → 切目标 → 配置 <span class="mono">WXConvertCore.config</span> → 关闭 HybridCLR 构建钩子 → <span class="mono">DoExport(true)</span> → 写 <span class="mono">Logs/minigame-export.json</span></td><td>把导出接进 CI/命令行，避免手工点面板</td></tr>
+      <tr><td><span class="mono">Assets/WX-WASM-SDK-V2/**</span></td><td>由 <span class="mono">scripts/setup-wechat-sdk.ps1</span> 复制并打补丁；已加入 <span class="mono">.gitignore</span></td><td>SDK 体积 131MB，不进仓库</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="wx-build">13.3 构建入口与产物</h3>
+  <div class="code">
+    <div class="bar"><span class="lang">PowerShell</span><button class="copy">复制</button></div>
+<pre><code># 导出（batchmode；编辑器内退出码即结果）
+&amp; "E:\unity-reengineering\build\WindowsEditor\x64\Release\Tuanjie.exe" -batchmode `
+    -projectPath "E:\UnityPSDev\CrazyCar\CrazyCarClient" `
+    -executeMethod CrazyCar.EditorTools.MiniGameBuild.BuildAndExport `
+    -buildTarget WeixinMiniGame `
+    -logFile "E:\UnityPSDev\CrazyCar\CrazyCarClient\Logs\minigame-export.log"
+
+# 判定：日志中出现该行即成功
+# [MiniGame] MINIGAME_EXPORT_RESULT ok=True appid=touristappid dst=...\Builds\WeixinMiniGame ...
+</code></pre>
+  </div>
+  <ul>
+    <li><b>退出码：</b>0 成功 / 2 预检失败 / 3 无 MiniGame 构建目标 / 6 引擎模块库缺失 / 8 转换器未产出 <span class="mono">game.json</span>。</li>
+    <li><b>产物：</b><span class="mono">Builds/WeixinMiniGame/webgl</span>（中间 WebGL 包）与 <span class="mono">Builds/WeixinMiniGame/minigame</span>（微信开发者工具导入这个目录）。</li>
+    <li><b>game.json：</b><span class="mono">deviceOrientation=landscape</span>，分包 <span class="mono">wasmcode</span>（代码）与 <span class="mono">data-package</span>（首包资源），并预载 <span class="mono">wasmcode</span>。</li>
+    <li><b>符号文件：</b><span class="mono">project.config.json</span> 的 <span class="mono">packOptions.ignore</span> 已排除 <span class="mono">*.symbols.unityweb</span> / <span class="mono">*.symbols.unityweb.br</span>，不会计入包体。</li>
+  </ul>
+
+  <h3 id="wx-audit">13.4 产物体积审计</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>项</th><th>实测</th><th>上限</th><th>结论</th></tr></thead>
+    <tbody>
+      <tr><td>主包（<span class="mono">minigame/</span> 根目录，排除 symbols）</td><td>≈ 0.7MB（framework js 0.60MB + weapp-adapter 0.07MB + 配置脚本）</td><td>4MB</td><td>通过</td></tr>
+      <tr><td>代码包 <span class="mono">wasmcode/</span></td><td>9.57MB（<span class="mono">*.wasm.br</span>）</td><td>20MB</td><td>通过</td></tr>
+      <tr><td>首包资源 <span class="mono">webgl/*.data.unityweb.bin.txt</span></td><td>19.7MB</td><td>CDN 托管，不计入包体</td><td>需上传资源服务器</td></tr>
+      <tr><td>符号文件</td><td>10.29MB + 1.92MB（br）</td><td>不打包上传</td><td>已 ignore</td></tr>
+      <tr><td>单个 AssetBundle</td><td>本轮未单独出包（Addressables 走 <span class="mono">ServerData</span>）</td><td>5MB</td><td>需在真实资源分包后复测</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="wx-pitfall">13.5 踩坑：<span class="mono">undefined exported symbol: "_main"</span></h3>
+  <p>这是本次迁移耗时最长的阻塞点，值得单独记录。</p>
+  <div class="tw">
+  <table>
+    <thead><tr><th>阶段</th><th>现象</th><th>判断</th></tr></thead>
+    <tbody>
+      <tr><td>表象</td><td>IL2CPP 编译 596 个单元全部完成后，<span class="mono">emcc</span> 报 <span class="mono">emcc: error: undefined exported symbol: "_main"</span>，构建耗时约 10 分钟后失败</td><td>先误判成 <span class="mono">PlayerSettings.MiniGame/WebGL.emscriptenArgs</span> 覆写没生效</td></tr>
+      <tr><td>排查</td><td>Bee 生成的链接响应文件里是 <span class="mono">-sEXPORTED_FUNCTIONS=_main,_malloc,_free,_sbrk,...</span>：前三个是引擎默认导出，用户参数只会追加、不会替换</td><td>覆写 <span class="mono">emscriptenArgs</span> 无法去掉 <span class="mono">_main</span></td></tr>
+      <tr><td>定位</td><td><span class="mono">llvm-nm</span> 检查 <span class="mono">GameAssembly.a</span>：没有 <span class="mono">main</span>，只有 <span class="mono">U sbrk</span>；DAG 里链接节点只挂了 <span class="mono">GameAssembly.a</span>，没有任何引擎模块库</td><td>引擎运行时（含 <span class="mono">main</span>）本应从 <span class="mono">BuildTools/lib/IL2CPP/modules/*.a</span> 链接进来</td></tr>
+      <tr><td>根因</td><td>E 盘这套编辑器安装的 <span class="mono">modules*</span> 只有 <span class="mono">modules_development</span>、<span class="mono">modules_mt</span>，<b>缺 <span class="mono">modules</span></b>（release 变体）；对照完整的 <span class="mono">D:\Program Files\2022.3.62t18</span> 安装有 18 个变体</td><td>安装不完整：引擎库缺失被 SDK 的 <span class="mono">ERROR_ON_UNDEFINED_SYMBOLS=0</span> 掩盖，只剩 <span class="mono">_main</span> 报错</td></tr>
+      <tr><td>修复</td><td>用目录联接把缺失的 <span class="mono">modules</span> 补进 E 盘安装后，链接通过、WebGL 构建 <span class="mono">Result: Success</span></td><td>无需重装引擎、无需改任何 emscripten 参数</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="code">
+    <div class="bar"><span class="lang">cmd</span><button class="copy">复制</button></div>
+<pre><code>mklink /J "E:\unity-reengineering\build\WeixinMiniGameSupport\BuildTools\lib\IL2CPP\modules" ^
+          "D:\Program Files\2022.3.62t18\Editor\Data\PlaybackEngines\WeixinMiniGameSupport\BuildTools\lib\IL2CPP\modules"
+</code></pre>
+  </div>
+  <div class="note warn">
+    <b>连带坑：</b>SDK 的 <span class="mono">websockify</span> 代理固定监听 <span class="mono">37100</span>。上一次失败构建残留的 node 进程会让下一次导出在 WebGL 构建成功后抛 <span class="mono">EADDRINUSE</span> 并直接中断（没有 <span class="mono">MINIGAME_EXPORT_RESULT</span>）。重跑前先 <span class="mono">netstat -ano | findstr :37100</span> 结束占用进程。
+  </div>
+  <div class="note">
+    <b>已内建防护：</b><span class="mono">MiniGameBuild.TryEnsureEngineModules()</span> 会在预检阶段检查 <span class="mono">PlaybackEngines/WeixinMiniGameSupport/BuildTools/lib/IL2CPP/modules/*.a</span>，缺失时直接给出可操作路径并以退出码 6 结束，不再白等 10 分钟 IL2CPP 编译。
+  </div>
+
+  <h3 id="wx-todo">13.6 上线前待办</h3>
+  <ul>
+    <li><b>AppID：</b>当前是 <span class="mono">touristappid</span>，真机预览/上传前必须替换为正式小游戏 AppID（可用 <span class="mono">-appid</span> 参数或环境变量 <span class="mono">CRAZYCAR_WX_APPID</span>）。</li>
+    <li><b>网络：</b>服务端需提供 HTTPS/WSS，并把域名加入微信公众平台的 request / socket 合法域名白名单；<span class="mono">project.config.json</span> 里 <span class="mono">urlCheck=false</span> 只对开发者工具有效。</li>
+    <li><b>触摸输入：</b>当前操作依赖 Input Manager（手柄/键盘）。小游戏需补虚拟摇杆与触摸按钮（可参考 Doomsday 的 <span class="mono">MiniGameControl</span> 方案），并把 <span class="mono">InputSystemPanel</span> 的上报源切到触摸。</li>
+    <li><b>开发者工具验证：</b>本机未安装微信开发者工具，尚未做「导入 <span class="mono">minigame/</span> → 模拟器启动 → 真机预览」这一步。</li>
+    <li><b>热更策略：</b>小游戏包内 HybridCLR 不可用，需改为全量发版；<span class="mono">BuildHelper.BuildBundleToAsset()</span> 在 WebGL/小游戏下已跳过 <span class="mono">PrebuildCommand.GenerateAll()</span>。</li>
+    <li><b>资源：</b>Addressables 需按 5MB/包 切分并上传 CDN，首包仅保留 Loading 场景与必要 UI。</li>
+  </ul>
 </section>
 
 </div>
