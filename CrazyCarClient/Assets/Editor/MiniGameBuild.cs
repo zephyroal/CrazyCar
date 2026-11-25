@@ -286,6 +286,14 @@ namespace CrazyCar.EditorTools
             if (!string.IsNullOrEmpty(appId)) SetMember(projectConf, "Appid", appId);
             SetMember(projectConf, "Orientation", 1); // 1 = landscape (racing game)
 
+            // assetLoadType: 0 = CDN, 1 = 小游戏分包. Our first-package payload is ~19MB and
+            // fits the 20MB subpackage cap, so ship it inside data-package; with type 0 and an
+            // empty ProjectConf.CDN the loader looks for a data file that is not in the package
+            // and startup fails on the loading screen.
+            SetMember(projectConf, "assetLoadType", 1);
+            Debug.Log(LogTag + " AssetLoadType=" + (ReadMember(projectConf, "assetLoadType") ?? "?")
+                      + " (1 = data-package subpackage)");
+
             // Doomsday renders in Linear. WebGL1/GLES2 rejects that ("Incompatible color
             // space with graphics API: 8"), so the converter must target WebGL2/GLES3.
             var compileOptions = config.GetType().GetField("CompileOptions")?.GetValue(config)
