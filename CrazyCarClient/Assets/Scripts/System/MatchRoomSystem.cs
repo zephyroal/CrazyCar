@@ -115,7 +115,6 @@ public class MatchRoomSystem : AbstractSystem, IMatchRoomSystem {
         w.WritePropertyName("eid");
         w.Write(this.GetModel<IUserModel>().EquipInfo.Value.eid);
         w.WriteObjectEnd();
-        Debug.Log("MatchRoomStatus : " + sb.ToString());
         this.GetSystem<INetworkSystem>().SendMsgToServer(sb.ToString());
     }
 
@@ -227,7 +226,6 @@ public class MatchRoomSystem : AbstractSystem, IMatchRoomSystem {
 
     public void OnStatusMsg(JsonData recJD) {
         int code = (int)recJD["code"];
-        Debug.Log("OnStatusMsg = " + recJD.ToJson());
         if (code == 200) {
             JsonData players = recJD["data"];
             var infos = this.GetModel<IMatchModel>().MemberInfoDic;

@@ -50,7 +50,7 @@ public class TimeTrialResultUI : MonoBehaviour, IController {
         var obj = await this.GetSystem<IAddressableSystem>()
             .LoadAssetAsync<Sprite>(Util.GetAvatarUrl(this.GetModel<IUserModel>().Aid));
         if (obj.Status == AsyncOperationStatus.Succeeded) {
-            avatarImage.sprite = Instantiate(obj.Result, transform, false);
+            avatarImage.sprite = obj.Result;
         }
 
         nameText.text = this.GetModel<IUserModel>().Name.Value;

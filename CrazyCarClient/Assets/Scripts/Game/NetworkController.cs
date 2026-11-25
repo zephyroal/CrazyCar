@@ -31,88 +31,98 @@ public enum MsgType {
 
 
 public class NetworkController : MonoBehaviour, IController {
+    private const float ReconnectIntervalSeconds = 1f;
+
     public ServerType serverType;
     public NetType netType;
     [SerializeField] public string host;
 
+    private INetworkSystem network;
+    private IPlayerManagerSystem playerManager;
+    private IMatchRoomSystem matchRoomSystem;
+    private IGameModel gameModel;
+    private readonly WaitForSeconds reconnectInterval = new WaitForSeconds(ReconnectIntervalSeconds);
+
     private void Awake() {
+        // FixedUpdate 是热路径，缓存 IoC 查询结果
+        network = this.GetSystem<INetworkSystem>();
+        playerManager = this.GetSystem<IPlayerManagerSystem>();
+        matchRoomSystem = this.GetSystem<IMatchRoomSystem>();
+        gameModel = this.GetModel<IGameModel>();
+
         this.RegisterEvent<InitNetworkEvent>(OnInitNetwork).UnRegisterWhenGameObjectDestroyed(gameObject);
         DontDestroyOnLoad(gameObject);
     }
 
     private void OnInitNetwork(InitNetworkEvent obj) {
-        this.GetSystem<INetworkSystem>().ServerType = serverType;
-        this.GetSystem<INetworkSystem>().NetType = netType;
-        this.GetSystem<INetworkSystem>().HttpBaseUrl = Util.GetServerBaseUrl(serverType);
-        host = this.GetSystem<INetworkSystem>().HttpBaseUrl;
+        network.ServerType = serverType;
+        network.NetType = netType;
+        network.HttpBaseUrl = Util.GetServerBaseUrl(serverType);
+        host = network.HttpBaseUrl;
 
-        this.GetSystem<INetworkSystem>().BreakLineAction = () => {
+        network.BreakLineAction = () => {
             StopCoroutine(Reconnect());
             StartCoroutine(Reconnect());
         };
     }
 
     private IEnumerator Reconnect() {
-        int times = this.GetModel<IGameModel>().ReconnectionTimeout;
-        var net = this.GetSystem<INetworkSystem>();
-        while (times > 0 && net.NeedReconnect && !net.IsConnected) {
-            net.Reconnect();
+        int times = gameModel.ReconnectionTimeout;
+        while (times > 0 && network.NeedReconnect && !network.IsConnected) {
+            network.Reconnect();
             times--;
-            yield return new WaitForSeconds(1f);
+            yield return reconnectInterval;
         }
 
-        net.NeedReconnect = false;
+        network.NeedReconnect = false;
     }
 
     private void FixedUpdate() {
         // KCP 开了线程所以只能把 RespondAction放进主线程 或者开个线程
-        lock (this.GetSystem<INetworkSystem>().MsgLock) {
-            if (this.GetSystem<INetworkSystem>().PlayerCreateMsgs.Count > 0) {
-                this.SendCommand(new MakeNewPlayerCommand(this.GetSystem<INetworkSystem>().PlayerCreateMsgs.Peek()));
-                this.GetSystem<INetworkSystem>().PlayerCreateMsgs.Dequeue();
+        lock (network.MsgLock) {
+            if (network.PlayerCreateMsgs.Count > 0) {
+                this.SendCommand(new MakeNewPlayerCommand(network.PlayerCreateMsgs.Peek()));
+                network.PlayerCreateMsgs.Dequeue();
             }
 
-            if (this.GetSystem<INetworkSystem>().PlayerStateMsgs.Count > 0) {
-                this.GetSystem<IPlayerManagerSystem>().RespondStateAction(
-                    this.GetSystem<INetworkSystem>().PlayerStateMsgs.Peek());
-                this.GetSystem<INetworkSystem>().PlayerStateMsgs.Dequeue();
+            if (network.PlayerStateMsgs.Count > 0) {
+                playerManager.RespondStateAction(network.PlayerStateMsgs.Peek());
+                network.PlayerStateMsgs.Dequeue();
             }
 
-            if (this.GetSystem<INetworkSystem>().PlayerOperatMsgs.Count > 0) {
-                this.GetSystem<IPlayerManagerSystem>().RespondOperatAction(
-                    this.GetSystem<INetworkSystem>().PlayerOperatMsgs.Peek());
-                this.GetSystem<INetworkSystem>().PlayerOperatMsgs.Dequeue();
+            if (network.PlayerOperatMsgs.Count > 0) {
+                playerManager.RespondOperatAction(network.PlayerOperatMsgs.Peek());
+                network.PlayerOperatMsgs.Dequeue();
             }
 
-            if (this.GetSystem<INetworkSystem>().PlayerCompleteMsgs.Count > 0) {
-                this.SendCommand(
-                    new UpdateMatchResultUICommand(this.GetSystem<INetworkSystem>().PlayerCompleteMsgs.Peek()));
-                this.GetSystem<INetworkSystem>().PlayerCompleteMsgs.Dequeue();
+            if (network.PlayerCompleteMsgs.Count > 0) {
+                this.SendCommand(new UpdateMatchResultUICommand(network.PlayerCompleteMsgs.Peek()));
+                network.PlayerCompleteMsgs.Dequeue();
             }
 
-            if (this.GetSystem<INetworkSystem>().OnMatchRoomCreateMsg != null) {
-                this.GetSystem<IMatchRoomSystem>().OnCreateMsg(this.GetSystem<INetworkSystem>().OnMatchRoomCreateMsg);
-                this.GetSystem<INetworkSystem>().OnMatchRoomCreateMsg = null;
+            if (network.OnMatchRoomCreateMsg != null) {
+                matchRoomSystem.OnCreateMsg(network.OnMatchRoomCreateMsg);
+                network.OnMatchRoomCreateMsg = null;
             }
 
-            if (this.GetSystem<INetworkSystem>().OnMatchRoomJoinMsg != null) {
-                this.GetSystem<IMatchRoomSystem>().OnJoinMsg(this.GetSystem<INetworkSystem>().OnMatchRoomJoinMsg);
-                this.GetSystem<INetworkSystem>().OnMatchRoomJoinMsg = null;
+            if (network.OnMatchRoomJoinMsg != null) {
+                matchRoomSystem.OnJoinMsg(network.OnMatchRoomJoinMsg);
+                network.OnMatchRoomJoinMsg = null;
             }
 
-            if (this.GetSystem<INetworkSystem>().OnMatchRoomExitMsg != null) {
-                this.GetSystem<IMatchRoomSystem>().OnExitMsg(this.GetSystem<INetworkSystem>().OnMatchRoomExitMsg);
-                this.GetSystem<INetworkSystem>().OnMatchRoomExitMsg = null;
+            if (network.OnMatchRoomExitMsg != null) {
+                matchRoomSystem.OnExitMsg(network.OnMatchRoomExitMsg);
+                network.OnMatchRoomExitMsg = null;
             }
 
-            if (this.GetSystem<INetworkSystem>().OnMatchRoomStartMsg != null) {
-                this.GetSystem<IMatchRoomSystem>().OnStartMsg(this.GetSystem<INetworkSystem>().OnMatchRoomStartMsg);
-                this.GetSystem<INetworkSystem>().OnMatchRoomStartMsg = null;
+            if (network.OnMatchRoomStartMsg != null) {
+                matchRoomSystem.OnStartMsg(network.OnMatchRoomStartMsg);
+                network.OnMatchRoomStartMsg = null;
             }
 
-            if (this.GetSystem<INetworkSystem>().OnMatchRoomStatusMsg != null) {
-                this.GetSystem<IMatchRoomSystem>().OnStatusMsg(this.GetSystem<INetworkSystem>().OnMatchRoomStatusMsg);
-                this.GetSystem<INetworkSystem>().OnMatchRoomStatusMsg = null;
+            if (network.OnMatchRoomStatusMsg != null) {
+                matchRoomSystem.OnStatusMsg(network.OnMatchRoomStatusMsg);
+                network.OnMatchRoomStatusMsg = null;
             }
         }
     }

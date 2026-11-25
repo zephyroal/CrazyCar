@@ -20,7 +20,7 @@ public class MatchRankItem : MonoBehaviour, IController {
         nameText.text = info.name;
         var obj = await this.GetSystem<IAddressableSystem>().LoadAssetAsync<Sprite>(Util.GetAvatarUrl(info.aid));
         if (obj.Status == AsyncOperationStatus.Succeeded) {
-            avatarImage.sprite = Instantiate(obj.Result, transform, false);
+            avatarImage.sprite = obj.Result;
         }
 
         completeTimeText.text = info.completeTime.ToString();

@@ -44,7 +44,7 @@ public class AvatarItem : MonoBehaviour, IPointerClickHandler, IController {
         avatarInfo = info;
         var obj = await this.GetSystem<IAddressableSystem>().LoadAssetAsync<Sprite>(Util.GetAvatarUrl(avatarInfo.aid));
         if (obj.Status == AsyncOperationStatus.Succeeded) {
-            avatarImage.sprite = Instantiate(obj.Result, transform, false);
+            avatarImage.sprite = obj.Result;
         }
 
         lockImage.gameObject.SetActiveFast(!avatarInfo.isHas);

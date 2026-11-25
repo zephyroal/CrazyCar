@@ -15,6 +15,7 @@ public class MatchRoomStatusUI : MonoBehaviour, IController {
 
     private int maxNum = 1;
     private Coroutine getRoomStatusCor;
+    private readonly WaitForSeconds roomStatusInterval = new WaitForSeconds(4.0f);
 
     private void Awake() {
         this.RegisterEvent<MatchRoomUpdateStatusEvent>(OnMatchRoomUpdateStatus)
@@ -37,7 +38,7 @@ public class MatchRoomStatusUI : MonoBehaviour, IController {
     private IEnumerator GetRoomStatus() {
         while (true) {
             this.GetSystem<IMatchRoomSystem>().MatchRoomStatus();
-            yield return new WaitForSeconds(4.0f);
+            yield return roomStatusInterval;
         }
     }
 

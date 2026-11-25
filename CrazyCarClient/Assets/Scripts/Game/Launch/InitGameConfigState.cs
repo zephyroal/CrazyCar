@@ -8,6 +8,9 @@ public class InitGameConfigState : AbstractState<LaunchStates, Launch>, IControl
     }
 
     public override async void OnEnter() {
+        // 统一帧率目标：移动端默认可能锁 30fps，vSync 会覆盖 targetFrameRate
+        Application.targetFrameRate = 60;
+        QualitySettings.vSyncCount = 0;
         Screen.sleepTimeout = SleepTimeout.NeverSleep;
         InitSettingsInfo();
 

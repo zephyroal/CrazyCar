@@ -8,8 +8,10 @@ using QFramework;
 
 public class MatchNet : MonoBehaviour, IController {
     private Coroutine matchNerCor;
+    private WaitForSeconds sendInterval;
 
     private void Start() {
+        sendInterval = new WaitForSeconds(this.GetModel<IGameModel>().SendMsgOffTime.Value);
         if (this.GetModel<IGameModel>().CurGameType == GameType.Match) {
             this.GetSystem<INetworkSystem>()
                 .Connect(RequestUrl.matchWSUrl, RequestUrl.kcpServerUrl, RequestUrl.matchKCPPort);
@@ -32,8 +34,11 @@ public class MatchNet : MonoBehaviour, IController {
 
     private IEnumerator SendMsg() {
         while (true) {
-            yield return new WaitForSeconds(this.GetModel<IGameModel>().SendMsgOffTime.Value);
-            this.SendCommand<PostPlayerStateMsgCommand>();
+            yield return sendInterval;
+            // 倒计时阶段不再上报位置；开赛后持续上报，避免完赛后远端车被 4s 超时移除
+            if (this.GetModel<IMatchModel>().IsStartGame) {
+                this.SendCommand<PostPlayerStateMsgCommand>();
+            }
         }
     }
 

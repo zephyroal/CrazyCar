@@ -9,6 +9,7 @@ public class Checkpoint : MonoBehaviour, IController {
     public bool isEndSign = false;
 
     private float amount = 0;
+    private float lastAmount = -1f;
     private Material material;
 
     private void Start() {
@@ -18,6 +19,12 @@ public class Checkpoint : MonoBehaviour, IController {
     }
 
     private void Update() {
+        // 静止时不重复写材质属性，只有溶解动画推进时才更新
+        if (Mathf.Approximately(amount, lastAmount)) {
+            return;
+        }
+
+        lastAmount = amount;
         material.SetFloat("ClipValue", amount);
     }
 

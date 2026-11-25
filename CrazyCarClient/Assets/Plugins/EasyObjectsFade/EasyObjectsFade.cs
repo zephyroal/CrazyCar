@@ -30,7 +30,13 @@ public class EasyObjectsFade : MonoBehaviour
 
     [SerializeField] public Transform playerTransform;
 
+    [Tooltip("检测间隔（秒），降低 RaycastAll 与材质查找频率")]
+    [SerializeField, Range(0.05f, 1f)] private float detectInterval = 0.2f;
+
     private List<Material> fadedOut = new List<Material>();
+    // Renderer.materials 每次访问都会返回新数组并实例化材质，这里按 Renderer 缓存
+    private readonly Dictionary<Renderer, Material[]> materialCache = new Dictionary<Renderer, Material[]>();
+    private float nextDetectTime;
 
     private float rayDistance = 10f;
 
@@ -46,6 +52,9 @@ public class EasyObjectsFade : MonoBehaviour
     // Update is called once per frame
     private void FixedUpdate()
     {
+        if (playerTransform == null || Time.time < nextDetectTime) return;
+        nextDetectTime = Time.time + detectInterval;
+
         RaycastHit[] hits;
         rayDistance = Vector3.Distance(playerTransform.position, transform.position);
 
@@ -112,7 +121,7 @@ public class EasyObjectsFade : MonoBehaviour
             {
                 foreach (var mr in meshRenderers)
                 {
-                    materials.AddRange(mr.materials);
+                    materials.AddRange(GetCachedMaterials(mr));
                 }
             }
             else if (allowSkinnedMeshRenderes)
@@ -151,7 +160,7 @@ public class EasyObjectsFade : MonoBehaviour
                 {
                     foreach (var mr in skinnedMeshRenderers)
                     {
-                        materials.AddRange(mr.materials);
+                        materials.AddRange(GetCachedMaterials(mr));
                     }
                 }
             }
@@ -190,6 +199,17 @@ public class EasyObjectsFade : MonoBehaviour
         }
     }
 
+    private Material[] GetCachedMaterials(Renderer renderer)
+    {
+        if (!materialCache.TryGetValue(renderer, out Material[] materials))
+        {
+            materials = renderer.materials;
+            materialCache[renderer] = materials;
+        }
+
+        return materials;
+    }
+
     //Here are functions that are responsible for fading objets.
     // You could easily change this functions so they could fit your
     // own shader if you wish to make one yourself
@@ -199,6 +219,7 @@ public class EasyObjectsFade : MonoBehaviour
 
         float steps = (1 - minimalOpacity) / step;
         double timeStep = time / steps;
+        WaitForSeconds wait = new WaitForSeconds((float)timeStep);
 
         float opacity = 1f;
         while (opacity >= minimalOpacity)
@@ -209,7 +230,7 @@ public class EasyObjectsFade : MonoBehaviour
             c1.a = opacity;
             mat.color = c1;
 
-            yield return new WaitForSeconds((float)timeStep);
+            yield return wait;
         }
         Color c = mat.color;
         c.a = opacity;
@@ -221,6 +242,7 @@ public class EasyObjectsFade : MonoBehaviour
 
         float steps = (1 - minimalOpacity) / step;
         double timeStep = time / steps;
+        WaitForSeconds wait = new WaitForSeconds((float)timeStep);
 
         float opacity = minimalOpacity;
         while (opacity < 1f)
@@ -230,7 +252,7 @@ public class EasyObjectsFade : MonoBehaviour
             c1.a = opacity;
             mat.color = c1;
 
-            yield return new WaitForSeconds((float)timeStep);
+            yield return wait;
         }
 
         Color c = mat.color;

@@ -38,7 +38,7 @@ public class AvatarUI : MonoBehaviour, IController {
     private async UniTask UpdataUI() {
         var obj = await this.GetSystem<IAddressableSystem>().LoadAssetAsync<Sprite>(Util.GetAvatarUrl(curAid));
         if (obj.Status == AsyncOperationStatus.Succeeded) {
-            curAvatar.sprite = Instantiate(obj.Result, transform, false);
+            curAvatar.sprite = obj.Result;
         }
 
         curAvatarName.text = avatarModel.AvatarDic[curAid].name;
@@ -82,7 +82,7 @@ public class AvatarUI : MonoBehaviour, IController {
         curAid = e.aid;
         var obj = await this.GetSystem<IAddressableSystem>().LoadAssetAsync<Sprite>(Util.GetAvatarUrl(e.aid));
         if (obj.Status == AsyncOperationStatus.Succeeded) {
-            curAvatar.sprite = Instantiate(obj.Result, transform, false);
+            curAvatar.sprite = obj.Result;
         }
     }
 
