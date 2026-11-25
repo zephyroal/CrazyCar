@@ -1,7 +1,11 @@
 package com.tastsong.crazycar.controller;
 
+import cn.hutool.core.date.DateUtil;
 import com.tastsong.crazycar.dto.req.ReqEnterGame;
 import com.tastsong.crazycar.dto.resp.RespEnterGame;
+import com.tastsong.crazycar.model.MatchClassModel;
+import com.tastsong.crazycar.service.MatchClassService;
+import com.tastsong.crazycar.service.PlaySessionService;
 import com.tastsong.crazycar.service.TimeTrialClassService;
 import com.tastsong.crazycar.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -29,9 +33,12 @@ import javax.validation.Valid;
 public class GameController {
     @Autowired
     private TimeTrialClassService timeTrialClassService;
-
+    @Autowired
+    private MatchClassService matchClassService;
     @Autowired
     private UserService userService;
+    @Autowired
+    private PlaySessionService playSessionService;
 
     @PostMapping(value = "/EnterGame")
     public Object enterGame(@RequestHeader(Util.TOKEN) String token, @Valid @RequestBody ReqEnterGame req)  throws Exception{
@@ -44,7 +51,17 @@ public class GameController {
 		if (gameType == GameType.Match){
             if(!userService.getUserByUid(uid).is_vip()) {
                 return Result.failure(ResultCode.RC423);
-			} 
+			}
+
+            MatchClassModel match = matchClassService.getMatchClassByCid(cid);
+            if (match == null) {
+                return Result.failure(ResultCode.RC404, "对局不存在");
+            }
+            long now = DateUtil.currentSeconds();
+            if (match.getStart_time() <= 0
+                    || now > match.getStart_time() + match.getLimit_time()) {
+                return Result.failure(ResultCode.RC423, "对局已结束");
+            }
 
 			if(netType == NetType.WebSocket){
 				log.info("EnterRoom cid = " + cid + " GameType = " + gameType.name() + " NetType = " + netType.name());
@@ -52,14 +69,16 @@ public class GameController {
             } else{
                 resp.setNum(0);
             }
+            playSessionService.start(uid, cid, PlaySessionService.GAME_MATCH);
             return resp;
         } else{
 			if(timeTrialClassService.hasClass(uid, cid)) {
                 resp.setNum(0);
+                playSessionService.start(uid, cid, PlaySessionService.GAME_TIME_TRIAL);
                 return resp;
 			} else{
                 return Result.failure(ResultCode.RC423);
-			}
-		}
+            }
+        }
     }
 }

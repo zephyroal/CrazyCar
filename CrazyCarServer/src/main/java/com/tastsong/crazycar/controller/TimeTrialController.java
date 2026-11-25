@@ -4,6 +4,8 @@ import cn.hutool.core.date.DateUtil;
 import com.tastsong.crazycar.dto.req.ReqMatchInfo;
 import com.tastsong.crazycar.dto.req.ReqResult;
 import com.tastsong.crazycar.dto.resp.RespTimeTrailResult;
+import com.tastsong.crazycar.model.PlaySessionModel;
+import com.tastsong.crazycar.service.PlaySessionService;
 import com.tastsong.crazycar.service.TimeTrialClassService;
 import com.tastsong.crazycar.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -26,12 +28,19 @@ import javax.validation.Valid;
 @Scope("prototype")
 @RequestMapping(value = "/v2/TimeTrial")
 public class TimeTrialController {
+    /** 进场后允许的“未开始比赛”空转上限（秒），用于拦截隔很久再补交成绩 */
+    private static final long MAX_IDLE_SECONDS = 60;
+    /** 客户端上报与服务器时间差允许的误差（秒） */
+    private static final long CLOCK_TOLERANCE = 5;
+
     @Autowired
     private TimeTrialRecordService timeTrialRecordService;
     @Autowired
     private TimeTrialClassService timeTrialClassService;
     @Autowired
     private UserService userService;
+    @Autowired
+    private PlaySessionService playSessionService;
 
     @PostMapping(value = "/Rank")
     public Object getRank(@Valid @RequestBody ReqMatchInfo req) throws Exception {
@@ -63,20 +72,41 @@ public class TimeTrialController {
 
     @PostMapping(value = "/Result")
     public Object getResult(@RequestHeader(Util.TOKEN) String token, @Valid @RequestBody ReqResult req) throws Exception {
-        TimeTrialRecordModel recordModel = new TimeTrialRecordModel();
-        recordModel.setUid(Util.getUidByToken(token));
-        recordModel.setCid(req.getCid());
-        recordModel.setComplete_time(req.getComplete_time());
-        recordModel.setRecord_time(DateUtil.currentSeconds());
-        if(recordModel.getCid() == 0 || recordModel.getComplete_time() == 0){
+        int uid = Util.getUidByToken(token);
+        int cid = req.getCid();
+        int reported = req.getComplete_time();
+        if (cid == 0) {
             return Result.failure(ResultCode.RC404);
         }
 
-        int limitTime = timeTrialClassService.getTimeTrialClass(recordModel.getCid()).getLimit_time();
+        // 必须先通过 EnterGame 建立会话，避免只凭 cid 就能提交成绩
+        PlaySessionModel session = playSessionService.findOpen(uid, cid, PlaySessionService.GAME_TIME_TRIAL);
+        if (session == null) {
+            return Result.failure(ResultCode.RC423, "无有效对局会话");
+        }
+
+        long now = DateUtil.currentSeconds();
+        long elapsed = now - session.getStart_time();
+        if (elapsed < 0) {
+            return Result.failure(ResultCode.RC423, "对局时间异常");
+        }
+        // 完赛：上报时间不能超过实际耗时，也不能比实际耗时少太多（防止隔很久补交 1 秒成绩）
+        if (reported > 0 && (reported > elapsed + CLOCK_TOLERANCE
+                || elapsed - reported > MAX_IDLE_SECONDS)) {
+            return Result.failure(ResultCode.RC423, "成绩校验失败");
+        }
+
+        TimeTrialRecordModel recordModel = new TimeTrialRecordModel();
+        recordModel.setUid(uid);
+        recordModel.setCid(cid);
+        recordModel.setComplete_time(reported);
+        recordModel.setRecord_time(now);
+
+        int limitTime = timeTrialClassService.getTimeTrialClass(cid).getLimit_time();
         RespTimeTrailResult resp = new RespTimeTrailResult();
-        if (recordModel.getComplete_time() > 0 && recordModel.getComplete_time() < limitTime) {
+        if (reported > 0 && reported < limitTime) {
             resp.set_win(true);
-            resp.setComplete_time(recordModel.getComplete_time());
+            resp.setComplete_time(reported);
         } else {
             resp.set_win(false);
             resp.setComplete_time(-1);
@@ -84,6 +114,8 @@ public class TimeTrialController {
 
         // 事务结算：判定破纪录 + 发奖励 + 写入记录原子化，避免部分失败导致星币与记录不一致
         boolean isBreakRecord = timeTrialRecordService.settleResult(recordModel);
+        playSessionService.finish(session.getId());
+
         resp.set_break_record(isBreakRecord);
         resp.setReward(isBreakRecord ? timeTrialClassService.getTimeTrialClass(recordModel.getCid()).getStar() : 0);
 

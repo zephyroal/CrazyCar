@@ -37,6 +37,9 @@ public class MatchClassService {
         MatchClassModel infoModel = new MatchClassModel();
         infoModel.setRoom_id(roomId);
         MatchMapModel matchMapModel = matchMapService.getMatchMapByCid(mapCid);
+        if (matchMapModel == null) {
+            return null;
+        }
         infoModel.setMap_id(matchMapModel.getMap_id());
         infoModel.setLimit_time(matchMapModel.getLimit_time());
         infoModel.setTimes(matchMapModel.getTimes());
