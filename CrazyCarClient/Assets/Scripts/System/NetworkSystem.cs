@@ -1,4 +1,4 @@
-﻿using System.Collections;
+﻿﻿using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
 using QFramework;
@@ -64,6 +64,10 @@ public class NetworkSystem : AbstractSystem, INetworkSystem {
     public NetType NetType {
         get { return netType; }
         set {
+#if UNITY_MINIGAME || UNITY_WEBGL
+            // WebGL/微信小游戏没有 UDP，KCP 不可用
+            value = NetType.WebSocket;
+#endif
             netType = value;
             if (value == NetType.WebSocket) {
                 curSocketSystem = this.GetSystem<IWebSocketSystem>();

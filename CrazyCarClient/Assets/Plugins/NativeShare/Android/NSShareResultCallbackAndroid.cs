@@ -1,4 +1,4 @@
-﻿#if UNITY_EDITOR || UNITY_ANDROID
+﻿﻿#if (UNITY_EDITOR || UNITY_ANDROID) && !UNITY_MINIGAME
 using UnityEngine;
 
 namespace NativeShareNamespace

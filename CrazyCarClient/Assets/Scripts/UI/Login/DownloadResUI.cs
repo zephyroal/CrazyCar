@@ -40,8 +40,8 @@ public class DownloadResUI : MonoBehaviour, IController {
             if ((bool)result.serverData["is_forced_updating"]) {
                 InfoConfirmInfo info = new InfoConfirmInfo(content: "Version is too low",
                     success: () => {
-                        Application.OpenURL((string)result.serverData["url"]);
-                        Application.Quit();
+                        PlatformUtil.OpenUrl((string)result.serverData["url"]);
+                        PlatformUtil.Quit();
                     },
                     confirmText: "Download");
                 this.GetSystem<IUISystem>().ShowPage(new ShowPageInfo(UIPageType.InfoConfirmAlert, UILevelType.Alart, info));

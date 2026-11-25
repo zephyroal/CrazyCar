@@ -5,6 +5,7 @@ using QFramework;
 using UnityEngine.AddressableAssets;
 using UnityEngine.ResourceManagement.AsyncOperations;
 using UnityEngine.AddressableAssets.ResourceLocators;
+using UnityEngine.ResourceManagement.ResourceLocations;
 using System.Linq;
 using System;
 using Cysharp.Threading.Tasks;
@@ -161,5 +162,24 @@ public class AddressableSystem : AbstractSystem, IAddressableSystem {
     }
 
     protected override void OnInit() {
+        // 构建时 Remote.LoadPath 使用了 {AddressableInfo.BaseUrl} 占位，运行时统一改写为真实 CDN/本地路径
+        Addressables.InternalIdTransformFunc = TransformInternalId;
+    }
+
+    private static string TransformInternalId(IResourceLocation location) {
+        string id = location.InternalId;
+        if (string.IsNullOrEmpty(id)) {
+            return id;
+        }
+
+        const string token = "{AddressableInfo.BaseUrl}";
+        if (id.Contains(token)) {
+            string baseUrl = string.IsNullOrEmpty(AddressableInfo.BaseUrl)
+                ? string.Empty
+                : AddressableInfo.BaseUrl.TrimEnd('/');
+            return id.Replace(token, baseUrl);
+        }
+
+        return id;
     }
 }

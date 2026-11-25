@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
@@ -112,9 +112,11 @@ public class GameHelper : MonoBehaviour, IController {
                             }
                         }
 
+#if !UNITY_MINIGAME
                         NativeShare s = new NativeShare();
                         s.AddFile(FullName);
                         s.Share();
+#endif
                     }
                 }
 

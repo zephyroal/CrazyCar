@@ -1,4 +1,4 @@
-﻿using System.Collections;
+﻿﻿using System.Collections;
 using System.Collections.Generic;
 using System.IO;
 using UnityEngine;
@@ -9,9 +9,15 @@ public class ShareBtn : MonoBehaviour {
 
     private void Start() {
         selfBtn = GetComponent<Button>();
+#if UNITY_MINIGAME || UNITY_WEBGL
+        // 小游戏/WebGL 没有本地文件分享；后续可接 WX.ShareAppMessage
+        selfBtn.gameObject.SetActive(false);
+#else
         selfBtn.onClick.AddListener(() => { StartCoroutine(TakeScreenshotAndShare()); });
+#endif
     }
 
+#if !UNITY_MINIGAME && !UNITY_WEBGL
     private IEnumerator TakeScreenshotAndShare() {
         yield return new WaitForEndOfFrame();
 
@@ -35,4 +41,5 @@ public class ShareBtn : MonoBehaviour {
         //if( NativeShare.TargetExists( "com.whatsapp" ) )
         //	new NativeShare().AddFile( filePath ).AddTarget( "com.whatsapp" ).Share();
     }
+#endif
 }

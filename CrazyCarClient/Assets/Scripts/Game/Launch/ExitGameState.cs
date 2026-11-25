@@ -7,7 +7,7 @@ public class ExitGameState : AbstractState<LaunchStates, Launch>, IController {
 
     public override void OnEnter() {
         InfoConfirmInfo info = new InfoConfirmInfo(content: "游戏初始化失败, 是否退出游戏?",
-            success: () => { Application.Quit(); }, type: ConfirmAlertType.Double);
+            success: () => { PlatformUtil.Quit(); }, type: ConfirmAlertType.Double);
         this.GetSystem<IUISystem>().ShowPage(new ShowPageInfo(UIPageType.InfoConfirmAlert, UILevelType.Alart, info));
     }
 

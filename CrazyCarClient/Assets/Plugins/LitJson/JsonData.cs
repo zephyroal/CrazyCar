@@ -305,6 +305,55 @@ namespace LitJson
         #endregion
 
 
+        #region Public Collection Helpers
+        public bool ContainsKey (string key)
+        {
+            EnsureDictionary ();
+            return inst_object.ContainsKey (key);
+        }
+
+        public bool Remove (string key)
+        {
+            if (!ContainsKey (key))
+                return false;
+
+            inst_object.Remove (key);
+            for (int i = 0; i < object_list.Count; i++) {
+                if (object_list[i].Key == key) {
+                    object_list.RemoveAt (i);
+                    break;
+                }
+            }
+
+            json = null;
+            return true;
+        }
+
+        public bool Remove (JsonData value)
+        {
+            EnsureCollection ();
+
+            if (type == JsonType.Array) {
+                bool removed = inst_array.Remove (value);
+                if (removed)
+                    json = null;
+                return removed;
+            }
+
+            for (int i = 0; i < object_list.Count; i++) {
+                if (object_list[i].Value == value) {
+                    inst_object.Remove (object_list[i].Key);
+                    object_list.RemoveAt (i);
+                    json = null;
+                    return true;
+                }
+            }
+
+            return false;
+        }
+        #endregion
+
+
         #region Constructors
         public JsonData ()
         {

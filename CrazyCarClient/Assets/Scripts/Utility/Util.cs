@@ -1,4 +1,4 @@
-﻿using LitJson;
+﻿﻿using LitJson;
 using System;
 using System.Collections;
 using System.Collections.Generic;
@@ -55,6 +55,8 @@ namespace Utils {
                     return 80;
                 case ServerType.TestServer:
                     return 80;
+                case ServerType.MiniGame:
+                    return 443;
                 default:
                     return DefaultPort;
             }
@@ -64,7 +66,8 @@ namespace Utils {
 
         public static string GetServerBaseUrl(ServerType serverType) {
             string host = GetServerHost(serverType);
-            return "http://" + host + ":" + Port(serverType) + "/CrazyCarSpringBootServer/";
+            string scheme = serverType == ServerType.MiniGame ? "https" : "http";
+            return scheme + "://" + host + ":" + Port(serverType) + "/CrazyCarSpringBootServer/";
         }
 
         public static string GetServerHost(ServerType serverType) {
@@ -76,6 +79,8 @@ namespace Utils {
                 //return "110.40.185.84"; 
                 case ServerType.TestServer:
                     return "crazycar.tastsong.top";
+                case ServerType.MiniGame:
+                    return "crazycar.tastsong.top"; // 需在微信后台加入 request/socket 合法域名
                 default:
                     return "localhost";
             }
@@ -88,6 +93,8 @@ namespace Utils {
                 case ServerType.Remote:
                     return "110.40.185.84";
                 case ServerType.TestServer:
+                    return "110.40.185.84";
+                case ServerType.MiniGame:
                     return "110.40.185.84";
                 default:
                     return "127.0.0.1";
@@ -373,7 +380,9 @@ namespace Utils {
         }
 
         public static string GetPlatform() {
-#if UNITY_STANDALONE
+#if UNITY_MINIGAME
+            return "WebGL";
+#elif UNITY_STANDALONE
             return "PC";
 #elif UNITY_ANDROID
             return "Android";

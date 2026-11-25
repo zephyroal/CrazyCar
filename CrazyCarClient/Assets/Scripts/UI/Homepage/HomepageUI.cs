@@ -98,7 +98,7 @@ public class HomepageUI : MonoBehaviour, IController {
         });
         exitBtn.onClick.AddListener(() => {
             this.GetSystem<ISoundSystem>().PlaySound(SoundType.Button_Low);
-            Application.Quit();
+            PlatformUtil.Quit();
         });
         //--------- option ---------
 

@@ -1,4 +1,4 @@
-﻿using System;
+﻿﻿using System;
 using System.Collections;
 using System.Collections.Generic;
 using UnityEngine;
@@ -8,7 +8,8 @@ using QFramework;
 public enum ServerType {
     Local = 0,
     Remote,
-    TestServer
+    TestServer,
+    MiniGame
 }
 
 public enum NetType {
@@ -49,6 +50,15 @@ public class NetworkController : MonoBehaviour, IController {
         playerManager = this.GetSystem<IPlayerManagerSystem>();
         matchRoomSystem = this.GetSystem<IMatchRoomSystem>();
         gameModel = this.GetModel<IGameModel>();
+
+#if UNITY_MINIGAME
+        // 微信小游戏必须走 HTTPS/WSS 与白名单域名
+        serverType = ServerType.MiniGame;
+#endif
+#if UNITY_MINIGAME || UNITY_WEBGL
+        // WebGL/小游戏没有 UDP，禁止 KCP
+        netType = NetType.WebSocket;
+#endif
 
         this.RegisterEvent<InitNetworkEvent>(OnInitNetwork).UnRegisterWhenGameObjectDestroyed(gameObject);
         DontDestroyOnLoad(gameObject);

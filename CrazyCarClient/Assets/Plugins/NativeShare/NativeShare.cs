@@ -1,7 +1,7 @@
 using UnityEngine;
 using System.IO;
 using System.Collections.Generic;
-#if UNITY_ANDROID || UNITY_IOS
+#if (UNITY_ANDROID || UNITY_IOS) && !UNITY_MINIGAME
 using NativeShareNamespace;
 #endif
 
@@ -12,7 +12,7 @@ public class NativeShare
 
 	public delegate void ShareResultCallback( ShareResult result, string shareTarget );
 
-#if !UNITY_EDITOR && UNITY_ANDROID
+#if !UNITY_EDITOR && UNITY_ANDROID && !UNITY_MINIGAME
 	private static AndroidJavaClass m_ajc = null;
 	private static AndroidJavaClass AJC
 	{
@@ -41,7 +41,7 @@ public class NativeShare
 			return m_context;
 		}
 	}
-#elif !UNITY_EDITOR && UNITY_IOS
+#elif !UNITY_EDITOR && UNITY_IOS && !UNITY_MINIGAME
 	[System.Runtime.InteropServices.DllImport( "__Internal" )]
 	private static extern void _NativeShare_Share( string[] files, int filesCount, string subject, string text, string link );
 #endif
@@ -51,7 +51,7 @@ public class NativeShare
 	private string title = string.Empty;
 	private string url = string.Empty;
 
-#if UNITY_EDITOR || UNITY_ANDROID
+#if (UNITY_EDITOR || UNITY_ANDROID) && !UNITY_MINIGAME
 	private readonly List<string> targetPackages = new List<string>( 0 );
 	private readonly List<string> targetClasses = new List<string>( 0 );
 #endif
@@ -93,7 +93,7 @@ public class NativeShare
 
 	public NativeShare AddTarget( string androidPackageName, string androidClassName = null )
 	{
-#if UNITY_EDITOR || UNITY_ANDROID
+#if (UNITY_EDITOR || UNITY_ANDROID) && !UNITY_MINIGAME
 		if( !string.IsNullOrEmpty( androidPackageName ) )
 		{
 			if( androidClassName == null )
@@ -175,9 +175,9 @@ public class NativeShare
 
 		if( callback != null )
 			callback( ShareResult.Shared, null );
-#elif UNITY_ANDROID
+#elif UNITY_ANDROID && !UNITY_MINIGAME
 		AJC.CallStatic( "Share", Context, new NSShareResultCallbackAndroid( callback ), targetPackages.ToArray(), targetClasses.ToArray(), files.ToArray(), mimes.ToArray(), subject, CombineURLWithText(), title );
-#elif UNITY_IOS
+#elif UNITY_IOS && !UNITY_MINIGAME
 		NSShareResultCallbackiOS.Initialize( callback );
 		if( files.Count == 0 )
 			_NativeShare_Share( new string[0], 0, subject, text, GetURLWithScheme() );
@@ -195,7 +195,7 @@ public class NativeShare
 	#region Utility Functions
 	public static bool TargetExists( string androidPackageName, string androidClassName = null )
 	{
-#if !UNITY_EDITOR && UNITY_ANDROID
+#if !UNITY_EDITOR && UNITY_ANDROID && !UNITY_MINIGAME
 		if( string.IsNullOrEmpty( androidPackageName ) )
 			return false;
 
@@ -213,7 +213,7 @@ public class NativeShare
 		androidPackageName = null;
 		androidClassName = null;
 
-#if !UNITY_EDITOR && UNITY_ANDROID
+#if !UNITY_EDITOR && UNITY_ANDROID && !UNITY_MINIGAME
 		if( string.IsNullOrEmpty( packageNameRegex ) )
 			return false;
 
