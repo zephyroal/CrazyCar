@@ -32,16 +32,18 @@ public class PlayerController : MonoBehaviour, IController {
         selfPlayer.transform.SetParent(transform, false);
         selfPlayer.userInfo = this.SendQuery(new UserInfoQuery());
         selfPlayer.UpdateParameter();
-        selfPlayer.GetComponent<MPlayerStyle>().ChangeEquip(this.GetModel<IUserModel>().EquipInfo.Value.eid,
+        MPlayerStyle selfStyle = selfPlayer.GetComponent<MPlayerStyle>();
+        selfStyle.ChangeEquip(this.GetModel<IUserModel>().EquipInfo.Value.eid,
             this.GetModel<IUserModel>().EquipInfo.Value.rid);
         cinemachineTF.SetParent(selfPlayer.transform, false);
         firstAngle.SetParent(selfPlayer.transform, false);
         thirdAngle.SetParent(selfPlayer.transform, false);
-        selfPlayer.GetComponent<MPlayerStyle>().SetNameText(this.GetModel<IUserModel>().Name.Value,
+        selfStyle.SetNameText(this.GetModel<IUserModel>().Name.Value,
             this.GetModel<IUserModel>().IsVIP.Value);
 
-        // 遮挡透视功能
-        _easyObjectsFade.playerTransform = selfPlayer.GetComponent<Transform>();
+        if (_easyObjectsFade != null) {
+            _easyObjectsFade.playerTransform = selfPlayer.transform;
+        }
     }
 
     private void OnMakeNewPlayer(MakeNewPlayerEvent e) {
@@ -50,13 +52,15 @@ public class PlayerController : MonoBehaviour, IController {
         }
 
         UserInfo userInfo = e.playerCreateMsg.userInfo;
-        MPlayer mPlayer = Instantiate(mPlayerPrefab, e.playerCreateMsg.pos, Quaternion.identity);
+        MPlayer mPlayer = Instantiate(mPlayerPrefab, e.playerCreateMsg.pos, e.playerCreateMsg.rot);
         mPlayer.transform.SetParent(transform, false);
+        mPlayer.SetAsRemote();
         mPlayer.userInfo = userInfo;
         mPlayer.UpdateParameter();
-        mPlayer.GetComponent<MPlayerStyle>().ChangeEquip(e.playerCreateMsg.userInfo.equipInfo.eid,
+        MPlayerStyle peerStyle = mPlayer.GetComponent<MPlayerStyle>();
+        peerStyle.ChangeEquip(e.playerCreateMsg.userInfo.equipInfo.eid,
             e.playerCreateMsg.userInfo.equipInfo.rid);
-        mPlayer.GetComponent<MPlayerStyle>().SetNameText(userInfo.name, userInfo.isVIP);
+        peerStyle.SetNameText(userInfo.name, userInfo.isVIP);
         this.GetSystem<IPlayerManagerSystem>().peers.Add(userInfo.uid, mPlayer);
     }
 
@@ -82,8 +86,6 @@ public class PlayerController : MonoBehaviour, IController {
             pos -= new Vector3((int)(Math.Ceiling(num / 2) * widthUnit), 0, 0);
         }
 
-        Debug.Log("+++ num = " + num + "  num/2 = " + (int)(Math.Ceiling(num / 2)) + "  num%2 = " + num % 2 +
-                  " startPos.position = " + pos + "  position = " + pos);
         return pos;
     }
 

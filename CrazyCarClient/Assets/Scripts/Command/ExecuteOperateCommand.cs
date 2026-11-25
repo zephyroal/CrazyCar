@@ -39,15 +39,23 @@ public class ExecuteOperateCommand : AbstractCommand {
             mPlayer = this.GetSystem<IPlayerManagerSystem>().peers[uid];
         }
 
+        bool isSelf = this.GetSystem<IPlayerManagerSystem>().SelfPlayer == mPlayer;
+
         if (controllerType == ControllerType.Horizontal) {
             mPlayer.hInput = value;
         } else if (controllerType == ControllerType.Vertical) {
             mPlayer.vInput = value;
         } else if (controllerType == ControllerType.Speed) {
             if (value > 0) {
-                if (mPlayer.currentForce > 0 && mPlayer.isGround && !mPlayer.isDrifting &&
-                    mPlayer.rig.velocity.sqrMagnitude > 10) {
+                if (isSelf) {
+                    if (mPlayer.currentForce > 0 && mPlayer.isGround && !mPlayer.isDrifting &&
+                        mPlayer.rig.velocity.sqrMagnitude > 10) {
+                        mPlayer.StartDrift();
+                    }
+                } else if (this.GetModel<IGameModel>().CurGameType == GameType.Match && !mPlayer.isDrifting) {
+                    // 远端车已改为运动学插值，漂移表现由操作事件驱动
                     mPlayer.StartDrift();
+                    this.SendEvent(new StartDriftEvent(mPlayer.userInfo.uid));
                 }
             } else {
                 if (mPlayer.isDrifting) {

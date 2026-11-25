@@ -209,13 +209,13 @@ public class DataParseSystem : AbstractSystem, IDataParseSystem {
     }
 
     public PlayerCreateMsg ParsePlayerCreateMsg(JsonData jsonData) {
-        Debug.LogWarning("Rec = " + jsonData.ToJson());
         PlayerCreateMsg playerCreateMsg = new PlayerCreateMsg();
         playerCreateMsg.cid = (int)jsonData["cid"];
         playerCreateMsg.pos = new Vector3((float)Math.Round((float)jsonData["pos_x"], 2),
             (float)Math.Round((float)jsonData["pos_y"], 2), (float)Math.Round((float)jsonData["pos_z"], 2));
         string[] speed = ((string)jsonData["speed"]).Split(',');
         playerCreateMsg.speed = new Vector3(float.Parse(speed[0]), float.Parse(speed[1]), float.Parse(speed[2]));
+        playerCreateMsg.rot = ParseRotation(jsonData);
         playerCreateMsg.timestamp = (long)jsonData["timestamp"];
         playerCreateMsg.userInfo.name = (string)jsonData["user_info"]["name"];
         playerCreateMsg.userInfo.uid = (int)jsonData["user_info"]["uid"];
@@ -231,20 +231,19 @@ public class DataParseSystem : AbstractSystem, IDataParseSystem {
     }
 
     public PlayerStateMsg ParsePlayerStateMsg(JsonData jsonData) {
-        Debug.LogWarning("Rec = " + jsonData.ToJson());
         PlayerStateMsg playerStateMsg = new PlayerStateMsg();
         playerStateMsg.cid = (int)jsonData["cid"];
         playerStateMsg.pos = new Vector3((float)Math.Round((float)jsonData["pos_x"], 2),
             (float)Math.Round((float)jsonData["pos_y"], 2), (float)Math.Round((float)jsonData["pos_z"], 2));
         string[] speed = ((string)jsonData["speed"]).Split(',');
         playerStateMsg.speed = new Vector3(float.Parse(speed[0]), float.Parse(speed[1]), float.Parse(speed[2]));
+        playerStateMsg.rot = ParseRotation(jsonData);
         playerStateMsg.timestamp = (long)jsonData["timestamp"];
         playerStateMsg.uid = (int)jsonData["uid"];
         return playerStateMsg;
     }
 
     public PlayerOperatMsg ParsePlayerOperatMsg(JsonData jsonData) {
-        Debug.LogWarning("Rec = " + jsonData.ToJson());
         PlayerOperatMsg playerOperatMsg = new PlayerOperatMsg();
         playerOperatMsg.cid = (int)jsonData["cid"];
         playerOperatMsg.controllerType = (ControllerType)(int)jsonData["controller_type"];
@@ -255,12 +254,23 @@ public class DataParseSystem : AbstractSystem, IDataParseSystem {
     }
 
     public PlayerCompleteMsg ParsePlayerCompleteMsg(JsonData jsonData) {
-        Debug.LogWarning("Rec = " + jsonData.ToJson());
         PlayerCompleteMsg playerCompleteMsg = new PlayerCompleteMsg();
         playerCompleteMsg.cid = (int)jsonData["cid"];
         playerCompleteMsg.completeTime = (int)jsonData["complete_time"];
         playerCompleteMsg.uid = (int)jsonData["uid"];
         return playerCompleteMsg;
+    }
+
+    private static Quaternion ParseRotation(JsonData jsonData) {
+        if (jsonData == null || !jsonData.Keys.Contains("rot_w")) {
+            return Quaternion.identity;
+        }
+
+        return new Quaternion(
+            (float)jsonData["rot_x"],
+            (float)jsonData["rot_y"],
+            (float)jsonData["rot_z"],
+            (float)jsonData["rot_w"]);
     }
 
     protected override void OnInit() {

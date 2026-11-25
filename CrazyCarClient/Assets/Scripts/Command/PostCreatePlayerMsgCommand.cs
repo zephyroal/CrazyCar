@@ -1,5 +1,6 @@
 ﻿using LitJson;
 using System.Text;
+using UnityEngine;
 using Utils;
 using QFramework;
 
@@ -19,6 +20,10 @@ public class PostCreatePlayerMsgCommand : AbstractCommand {
             w.Write(this.GetModel<ITimeTrialModel>().SelectInfo.Value.cid);
         }
 
+        // 服务端以首包 token 绑定连接身份，后续消息里的 uid/cid 会被服务端覆盖
+        w.WritePropertyName("token");
+        w.Write(this.GetModel<IGameModel>().Token.Value);
+
         w.WritePropertyName("pos_x");
         w.Write(this.GetSystem<IPlayerManagerSystem>().SelfPlayer.transform.position.x);
         w.WritePropertyName("pos_y");
@@ -29,6 +34,15 @@ public class PostCreatePlayerMsgCommand : AbstractCommand {
         w.Write(this.GetSystem<IPlayerManagerSystem>().SelfPlayer.rig.velocity.x.ToString("f2") + "," +
                 this.GetSystem<IPlayerManagerSystem>().SelfPlayer.rig.velocity.y.ToString("f2") + "," +
                 this.GetSystem<IPlayerManagerSystem>().SelfPlayer.rig.velocity.z.ToString("f2"));
+        Quaternion rot = this.GetSystem<IPlayerManagerSystem>().SelfPlayer.transform.rotation;
+        w.WritePropertyName("rot_x");
+        w.Write(rot.x);
+        w.WritePropertyName("rot_y");
+        w.Write(rot.y);
+        w.WritePropertyName("rot_z");
+        w.Write(rot.z);
+        w.WritePropertyName("rot_w");
+        w.Write(rot.w);
         w.WritePropertyName("timestamp");
         w.Write(Util.GetTime());
         w.WritePropertyName("user_info");

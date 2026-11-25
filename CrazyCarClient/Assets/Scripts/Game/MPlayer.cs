@@ -68,9 +68,10 @@ public class MPlayer : MonoBehaviour, IController {
     private bool isCanCalculatePassEndSignTimes = true;
 
     // 消除移动时的顿挫感
-    private Coroutine moveNetCarCor = null;
-    private float smoothSpeed = 4f;
-    private Vector3 currentVelocity = Vector3.zero;
+    private bool isRemote;
+    private bool hasNetTarget;
+    private Vector3 netTargetPos;
+    private Quaternion netTargetRot = Quaternion.identity;
 
     ///// 技能系统 /////
     private CharacterSkillSystem skillSystem;
@@ -116,6 +117,16 @@ public class MPlayer : MonoBehaviour, IController {
     }
 
     private void FixedUpdate() {
+        // 远端车由状态包驱动位置/旋转，不再本地跑物理，避免与插值互相拉扯
+        if (isRemote) {
+            if (lastRecvStatusStamp != 0 &&
+                Util.GetTime() - lastRecvStatusStamp > _gameModel.MaxSyncDelay) {
+                _playerManager.RemovePlayer(userInfo.uid);
+            }
+
+            return;
+        }
+
         if (isLockSpeed) {
             rig.AddForce(Vector3.zero, ForceMode.Force);
             return;
@@ -125,13 +136,6 @@ public class MPlayer : MonoBehaviour, IController {
             _playerManager.SelfPlayer != this) {
             // 为AI终止
             return;
-        }
-
-        if (_gameModel.CurGameType == GameType.Match &&
-            _playerManager.SelfPlayer != this && lastRecvStatusStamp != 0) {
-            if (Util.GetTime() - lastRecvStatusStamp > _gameModel.MaxSyncDelay) {
-                _playerManager.RemovePlayer(userInfo.uid);
-            }
         }
 
         CheckGroundNormal();
@@ -166,7 +170,37 @@ public class MPlayer : MonoBehaviour, IController {
         }
     }
 
-    public void AdjustPosition(Vector3 pos, Vector3 speed) {
+    /// <summary>由 PlayerController / AIController 在创建非本地车时调用。</summary>
+    public void SetAsRemote() {
+        isRemote = true;
+        hasNetTarget = false;
+        if (rig != null) {
+            rig.isKinematic = true;
+            rig.velocity = Vector3.zero;
+            rig.angularVelocity = Vector3.zero;
+        }
+    }
+
+    private void Update() {
+        if (!isRemote || !hasNetTarget) {
+            return;
+        }
+
+        float delta = Time.deltaTime;
+        if (delta <= 0f) {
+            return;
+        }
+
+        // 指数平滑，与帧率无关；10Hz 状态包之间也能连续运动
+        float t = 1f - Mathf.Exp(-12f * delta);
+        transform.position = Vector3.Lerp(transform.position, netTargetPos, t);
+        transform.rotation = Quaternion.Slerp(transform.rotation, netTargetRot, t);
+        if ((transform.position - netTargetPos).sqrMagnitude < 0.0004f) {
+            hasNetTarget = false;
+        }
+    }
+
+    public void AdjustPosition(Vector3 pos, Vector3 speed, Quaternion rot) {
         if (this == null) {
             return;
         }
@@ -175,25 +209,14 @@ public class MPlayer : MonoBehaviour, IController {
             return;
         }
 
-        if (moveNetCarCor != null) {
-            StopCoroutine(moveNetCarCor);
+        if (!isRemote) {
+            SetAsRemote();
         }
 
-        moveNetCarCor = StartCoroutine(MoveNetCar(pos, speed));
+        netTargetPos = pos;
+        netTargetRot = rot;
+        hasNetTarget = true;
         lastRecvStatusStamp = Util.GetTime();
-    }
-
-    private IEnumerator MoveNetCar(Vector3 pos, Vector3 speed) {
-        float time = _gameModel.SendMsgOffTime / 2;
-        while (time > 0) {
-            yield return new WaitForSecondsRealtime(Time.deltaTime);
-            transform.position = Vector3.Lerp(transform.position, pos, Time.deltaTime * smoothSpeed);
-            rig.velocity = Vector3.Lerp(rig.velocity, speed, Time.deltaTime * smoothSpeed);
-            rig.velocity = Vector3.SmoothDamp(rig.velocity, speed, ref currentVelocity, Time.deltaTime * smoothSpeed);
-            time -= Time.deltaTime;
-        }
-        // P17 + R7 关联修复：协程自然结束时清空 Coroutine 引用，避免悬挂引用干扰下次 StopCoroutine
-        moveNetCarCor = null;
     }
 
     //计算加力方向
@@ -387,8 +410,8 @@ public class MPlayer : MonoBehaviour, IController {
         float cF = currentForce * 1.6f;
         while (time > 0) {
             currentForce = cF;
-            time -= Time.fixedDeltaTime;
-            yield return new WaitForSeconds(Time.fixedDeltaTime);
+            yield return null;
+            time -= Time.deltaTime;
         }
     }
 
@@ -422,15 +445,10 @@ public class MPlayer : MonoBehaviour, IController {
         _StopAllCoroutines();
         Destroy(gameObject);
     }
-
     private void _StopAllCoroutines() {
         if (speedUpCor != null) {
             StopCoroutine(speedUpCor);
             speedUpCor = null;
-        }
-        if (moveNetCarCor != null) {
-            StopCoroutine(moveNetCarCor);
-            moveNetCarCor = null;
         }
     }
 

@@ -26,6 +26,9 @@ public class MPlayerStyle : MonoBehaviour, IController {
     public GameObject plexusVFX;
 
     private float screenEffectTime = 0;
+    private float nextSelfEffectTime = 0;
+    private float remoteDriftVisualUntil = 0;
+    private int equipRequestId = 0;
     private MPlayer mPlayer;
     private bool isStartDrift = false;
     // 缓存架构引用，避免 FixedUpdate 热路径中每帧通过 IoC 容器查找
@@ -51,12 +54,19 @@ public class MPlayerStyle : MonoBehaviour, IController {
 
     private void OnStartDrift(StartDriftEvent e) {
         if (e.uid == mPlayer.userInfo.uid) {
+            bool isSelf = _playerManager.SelfPlayer == mPlayer;
             EnableTrail();
-            EnableScreenEffect();
             PlayDriftParticle();
             ChangeDriftColor();
-            this.GetSystem<ISoundSystem>().PlaySound(SoundType.WheelEngine);
+            if (isSelf) {
+                // 屏幕模糊与轮胎音只属于本地玩家，避免远端漂移影响本地镜头/音效
+                EnableScreenEffect();
+                this.GetSystem<ISoundSystem>().PlaySound(SoundType.WheelEngine);
+            }
+
             isStartDrift = true;
+            // 远端车没有本地物理，靠操作事件维持一小段尾焰/拖尾
+            remoteDriftVisualUntil = Time.time + 0.5f;
         }
     }
 
@@ -65,18 +75,38 @@ public class MPlayerStyle : MonoBehaviour, IController {
             return;
         }
 
-        if (isStartDrift && mPlayer.currentForce <= mPlayer.normalForce) {
-            EndDrift();
+        if (isStartDrift) {
+            if (_playerManager.SelfPlayer == mPlayer) {
+                if (mPlayer.currentForce <= mPlayer.normalForce) {
+                    EndDrift();
+                }
+            } else {
+                if (mPlayer.isDrifting) {
+                    remoteDriftVisualUntil = Time.time + 0.5f;
+                } else if (Time.time >= remoteDriftVisualUntil) {
+                    EndDrift();
+                }
+            }
         }
 
         if (_playerManager.SelfPlayer == mPlayer && !mPlayer.isGround) {
-            _screenEffectsSystem.ShakeCamera();
-            _vibrationSystem.Haptic();
+            // 腾空时按 8Hz 触发，避免每个 FixedUpdate 都震动/抖屏
+            if (Time.unscaledTime >= nextSelfEffectTime) {
+                nextSelfEffectTime = Time.unscaledTime + 0.12f;
+                _screenEffectsSystem.ShakeCamera();
+                _vibrationSystem.Haptic();
+            }
         }
     }
 
     public async void ChangeEquip(int eid, string rid) {
+        int requestId = ++equipRequestId;
         var obj = await this.GetSystem<IAddressableSystem>().LoadAssetAsync<GameObject>(Util.GetEquipUrl(rid));
+        // 连续切车时只应用最后一次请求，避免旧资源晚到覆盖新车
+        if (this == null || requestId != equipRequestId) {
+            return;
+        }
+
         if (obj.Status == AsyncOperationStatus.Succeeded) {
             if (car != null) {
                 car.transform.SetParent(null);
@@ -99,9 +129,11 @@ public class MPlayerStyle : MonoBehaviour, IController {
 
     private void EndDrift() {
         DisableTrail();
-        DisableScreenEffect();
         StopDriftParticle();
-        this.GetSystem<ISoundSystem>().StopAllSound();
+        if (_playerManager.SelfPlayer == mPlayer) {
+            DisableScreenEffect();
+            this.GetSystem<ISoundSystem>().StopAllSound();
+        }
         isStartDrift = false;
     }
 

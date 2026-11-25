@@ -11,6 +11,7 @@ public class PlayerCreateMsg {
     public UserInfo userInfo = new UserInfo();
     public Vector3 pos = new Vector3();
     public Vector3 speed;
+    public Quaternion rot = Quaternion.identity;
     public long timestamp;
 
     public PlayerCreateMsg(PlayerStateMsg playerStateMsg, UserInfo userInfo) {
@@ -18,6 +19,7 @@ public class PlayerCreateMsg {
         this.userInfo = userInfo;
         this.pos = playerStateMsg.pos;
         this.speed = playerStateMsg.speed;
+        this.rot = playerStateMsg.rot;
         this.timestamp = playerStateMsg.timestamp;
     }
 
@@ -26,6 +28,7 @@ public class PlayerCreateMsg {
         this.userInfo = userInfo;
         this.pos = Vector3.zero;
         this.speed = Vector3.zero;
+        this.rot = Quaternion.identity;
         this.timestamp = playerOperatMsg.timestamp;
     }
 
@@ -38,6 +41,7 @@ public class PlayerStateMsg {
     public int uid;
     public Vector3 pos = new Vector3();
     public Vector3 speed;
+    public Quaternion rot = Quaternion.identity;
     public long timestamp;
 }
 
@@ -68,6 +72,9 @@ public class PlayerManagerSystem : AbstractSystem, IPlayerManagerSystem {
     public Dictionary<int, MPlayer> peers { get; set; } = new Dictionary<int, MPlayer>();
 
     public MPlayer SelfPlayer { get; set; }
+
+    // 同一个 uid 只允许一个 GetUserInfo 请求在途，避免新玩家入场时被状态包刷出 HTTP 洪泛
+    private readonly HashSet<int> pendingUserInfo = new HashSet<int>();
 
     public MPlayer GetPlayerByUid(int uid) {
         if (uid == SelfPlayer.userInfo.uid) {
@@ -101,26 +108,62 @@ public class PlayerManagerSystem : AbstractSystem, IPlayerManagerSystem {
         MPlayer peer = null;
 
         if (!this.GetSystem<IPlayerManagerSystem>().peers.TryGetValue(playerStateMsg.uid, out peer)) {
-            var userInfo = await this.GetSystem<INetworkSystem>().GetUserInfo(playerStateMsg.uid);
-            if (!this.GetSystem<IPlayerManagerSystem>().peers.TryGetValue(playerStateMsg.uid, out peer)) {
-                PlayerCreateMsg playerCreateMsg = new PlayerCreateMsg(playerStateMsg, userInfo);
-                this.SendEvent(new MakeNewPlayerEvent(playerCreateMsg));
+            if (!TryBeginFetch(playerStateMsg.uid)) {
+                return;
+            }
+
+            try {
+                var userInfo = await this.GetSystem<INetworkSystem>().GetUserInfo(playerStateMsg.uid);
+                if (userInfo == null) {
+                    return;
+                }
+
+                if (!this.GetSystem<IPlayerManagerSystem>().peers.TryGetValue(playerStateMsg.uid, out peer)) {
+                    PlayerCreateMsg playerCreateMsg = new PlayerCreateMsg(playerStateMsg, userInfo);
+                    this.SendEvent(new MakeNewPlayerEvent(playerCreateMsg));
+                }
+            } finally {
+                EndFetch(playerStateMsg.uid);
             }
         } else {
-            peer.AdjustPosition(playerStateMsg.pos, playerStateMsg.speed);
+            peer.AdjustPosition(playerStateMsg.pos, playerStateMsg.speed, playerStateMsg.rot);
         }
     }
 
     private async void AdjustPeerPlayer(PlayerOperatMsg playerOperatMsg) {
         MPlayer peer = null;
         if (!this.GetSystem<IPlayerManagerSystem>().peers.TryGetValue(playerOperatMsg.uid, out peer)) {
-            var userInfo = await this.GetSystem<INetworkSystem>().GetUserInfo(playerOperatMsg.uid);
-            if (!this.GetSystem<IPlayerManagerSystem>().peers.TryGetValue(playerOperatMsg.uid, out peer)) {
-                PlayerCreateMsg playerCreateMsg = new PlayerCreateMsg(playerOperatMsg, userInfo);
-                this.SendEvent(new MakeNewPlayerEvent(playerCreateMsg));
+            if (!TryBeginFetch(playerOperatMsg.uid)) {
+                return;
+            }
+
+            try {
+                var userInfo = await this.GetSystem<INetworkSystem>().GetUserInfo(playerOperatMsg.uid);
+                if (userInfo == null) {
+                    return;
+                }
+
+                if (!this.GetSystem<IPlayerManagerSystem>().peers.TryGetValue(playerOperatMsg.uid, out peer)) {
+                    PlayerCreateMsg playerCreateMsg = new PlayerCreateMsg(playerOperatMsg, userInfo);
+                    this.SendEvent(new MakeNewPlayerEvent(playerCreateMsg));
+                }
+            } finally {
+                EndFetch(playerOperatMsg.uid);
             }
         } else {
             this.SendEvent(new PeerControllerEvent(playerOperatMsg));
+        }
+    }
+
+    private bool TryBeginFetch(int uid) {
+        lock (pendingUserInfo) {
+            return pendingUserInfo.Add(uid);
+        }
+    }
+
+    private void EndFetch(int uid) {
+        lock (pendingUserInfo) {
+            pendingUserInfo.Remove(uid);
         }
     }
 
