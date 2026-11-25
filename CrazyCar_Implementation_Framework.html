@@ -1,0 +1,2189 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>CrazyCar 工程详细分析与实现框架</title>
+<style>
+:root{
+  --bg:#f5f6f8;
+  --panel:#ffffff;
+  --ink:#16202e;
+  --ink-2:#3b4757;
+  --muted:#6b7788;
+  --line:#e3e8ef;
+  --line-2:#eef1f5;
+  --accent:#e8590c;
+  --accent-soft:#fff1e8;
+  --blue:#1c6fd6;
+  --blue-soft:#eaf2fd;
+  --green:#2f9e44;
+  --green-soft:#e9f7ee;
+  --amber:#b26a00;
+  --amber-soft:#fff6e5;
+  --red:#c92a2a;
+  --red-soft:#fdecec;
+  --code-bg:#101826;
+  --sidebar-w:294px;
+  --radius:10px;
+  --shadow:0 1px 2px rgba(16,24,40,.04),0 8px 24px rgba(16,24,40,.05);
+}
+*{box-sizing:border-box}
+html{scroll-behavior:smooth}
+body{
+  margin:0;background:var(--bg);color:var(--ink);
+  font-family:-apple-system,BlinkMacSystemFont,"Segoe UI","PingFang SC","Microsoft YaHei","Hiragino Sans GB",sans-serif;
+  font-size:15px;line-height:1.75;
+  -webkit-font-smoothing:antialiased;
+}
+a{color:var(--blue);text-decoration:none}
+a:hover{text-decoration:underline}
+code,pre,kbd{font-family:"JetBrains Mono",Consolas,"Cascadia Code","SFMono-Regular",Menlo,monospace}
+
+/* ---------- progress & topbar ---------- */
+#progress{position:fixed;left:0;top:0;height:3px;width:100%;z-index:80;background:transparent}
+#progress i{display:block;height:100%;width:0;background:linear-gradient(90deg,var(--accent),#f59f00)}
+#topbar{
+  position:sticky;top:0;z-index:60;height:52px;display:none;
+  align-items:center;gap:12px;padding:0 16px;background:rgba(255,255,255,.92);
+  border-bottom:1px solid var(--line);backdrop-filter:blur(8px);
+}
+#navToggle{
+  position:fixed;z-index:70;left:12px;bottom:20px;width:46px;height:46px;border-radius:50%;
+  border:1px solid var(--line);background:#fff;color:var(--ink);box-shadow:var(--shadow);
+  display:none;align-items:center;justify-content:center;cursor:pointer;font-size:18px;
+}
+#toTop{
+  position:fixed;z-index:70;right:18px;bottom:20px;width:42px;height:42px;border-radius:50%;
+  border:1px solid var(--line);background:#fff;color:var(--ink-2);box-shadow:var(--shadow);
+  cursor:pointer;display:none;align-items:center;justify-content:center;font-size:16px;
+}
+#overlay{position:fixed;inset:0;background:rgba(15,23,42,.36);z-index:45;display:none}
+
+/* ---------- sidebar ---------- */
+#sidebar{
+  position:fixed;left:0;top:0;bottom:0;width:var(--sidebar-w);z-index:50;
+  background:#fff;border-right:1px solid var(--line);display:flex;flex-direction:column;
+}
+.brand{padding:20px 20px 14px;border-bottom:1px solid var(--line-2)}
+.brand .kicker{font-size:11px;letter-spacing:.16em;text-transform:uppercase;color:var(--accent);font-weight:700}
+.brand h1{font-size:17px;margin:6px 0 4px;line-height:1.4}
+.brand p{margin:0;font-size:12px;color:var(--muted)}
+.toc{overflow-y:auto;padding:12px 10px 28px;flex:1;scrollbar-width:thin}
+.toc::-webkit-scrollbar{width:8px}
+.toc::-webkit-scrollbar-thumb{background:#dfe4ec;border-radius:8px}
+.toc .grp{margin:10px 0 2px;padding:0 10px;font-size:11px;color:#98a2b3;letter-spacing:.08em}
+.toc a{
+  display:block;padding:5px 10px;margin:1px 0;border-radius:7px;color:var(--ink-2);
+  font-size:13.2px;line-height:1.5;border-left:2px solid transparent;
+}
+.toc a:hover{background:#f6f8fb;text-decoration:none;color:var(--ink)}
+.toc a.lv1{font-weight:600;color:#26313f}
+.toc a.lv2{padding-left:22px;font-size:12.6px;color:#5d6b7e}
+.toc a.active{background:var(--accent-soft);color:#a63c05;border-left-color:var(--accent)}
+.toc a.parent{color:#a63c05}
+.side-foot{padding:12px 18px;border-top:1px solid var(--line-2);font-size:11px;color:var(--muted);display:flex;justify-content:space-between;gap:8px}
+
+/* ---------- main ---------- */
+main{margin-left:var(--sidebar-w);min-height:100vh}
+.wrap{max-width:1080px;margin:0 auto;padding:0 34px 90px}
+
+/* hero */
+.hero{
+  margin:28px 0 30px;border-radius:16px;overflow:hidden;color:#f8fafc;
+  background:
+    radial-gradient(1000px 400px at 12% -10%, rgba(232,89,12,.45), transparent 60%),
+    radial-gradient(800px 360px at 90% 0%, rgba(28,111,214,.35), transparent 55%),
+    linear-gradient(140deg,#101826 0%,#16202e 55%,#1b2637 100%);
+  box-shadow:0 18px 44px rgba(16,24,40,.18);
+}
+.hero-in{padding:34px 36px 30px}
+.hero .kicker{font-size:11.5px;letter-spacing:.2em;text-transform:uppercase;color:#ffb07a;font-weight:700}
+.hero h1{font-size:31px;line-height:1.28;margin:10px 0 10px;letter-spacing:-.3px}
+.hero .sub{color:#c3cbd8;font-size:14.5px;max-width:820px;margin:0}
+.chips{display:flex;flex-wrap:wrap;gap:8px;margin-top:18px}
+.chip{font-size:12px;padding:4px 10px;border-radius:999px;border:1px solid rgba(255,255,255,.18);background:rgba(255,255,255,.06);color:#dbe3ee}
+.kpis{display:grid;grid-template-columns:repeat(6,1fr);gap:1px;background:rgba(255,255,255,.08);margin-top:24px;border-top:1px solid rgba(255,255,255,.08)}
+.kpi{background:rgba(16,24,40,.35);padding:14px 14px 12px}
+.kpi b{display:block;font-size:20px;color:#fff;line-height:1.2}
+.kpi span{display:block;font-size:11.5px;color:#a9b5c6;margin-top:3px}
+
+/* sections */
+section{scroll-margin-top:22px;margin:0 0 10px}
+h2{
+  font-size:23px;line-height:1.35;margin:44px 0 8px;padding-top:16px;border-top:1px solid var(--line);
+  letter-spacing:-.2px;
+}
+h2 .no{color:var(--accent);font-weight:800;margin-right:8px;font-variant-numeric:tabular-nums}
+h3{font-size:17.5px;margin:28px 0 8px;padding-left:11px;border-left:3px solid var(--accent);line-height:1.4}
+h4{font-size:14.5px;margin:18px 0 6px;color:#2b3645}
+p{margin:9px 0}
+ul,ol{margin:8px 0 10px;padding-left:22px}
+li{margin:3px 0}
+.lead{color:var(--ink-2);font-size:15px}
+.small{font-size:12.8px;color:var(--muted)}
+.mono{font-family:Consolas,Menlo,monospace;font-size:12.8px;background:#eef2f7;padding:1px 5px;border-radius:4px;color:#334155;overflow-wrap:anywhere}
+p,li,td,th{overflow-wrap:break-word}
+:not(pre) > code{overflow-wrap:anywhere}
+
+/* cards */
+.grid{display:grid;gap:14px;margin:14px 0}
+.g2{grid-template-columns:repeat(2,1fr)}
+.g3{grid-template-columns:repeat(3,1fr)}
+.g4{grid-template-columns:repeat(4,1fr)}
+.card{background:var(--panel);border:1px solid var(--line);border-radius:var(--radius);padding:15px 16px;box-shadow:var(--shadow)}
+.card h4{margin:0 0 6px;font-size:14.5px}
+.card p{margin:4px 0;font-size:13.6px;color:var(--ink-2)}
+.card .tagline{font-size:11.5px;color:var(--muted);letter-spacing:.04em;text-transform:uppercase;font-weight:700}
+
+/* callouts */
+.note{border-radius:var(--radius);padding:13px 16px;margin:14px 0;border:1px solid var(--line);border-left:4px solid var(--blue);background:var(--blue-soft);font-size:14px}
+.note b{color:#0f4c9a}
+.note.warn{border-left-color:var(--amber);background:var(--amber-soft)}
+.note.warn b{color:#8a4b00}
+.note.danger{border-left-color:var(--red);background:var(--red-soft)}
+.note.danger b{color:#9b1c1c}
+.note.ok{border-left-color:var(--green);background:var(--green-soft)}
+.note.ok b{color:#1e6b30}
+.note p{margin:4px 0}
+
+/* tags */
+.tag{display:inline-block;font-size:11px;padding:1px 7px;border-radius:5px;border:1px solid transparent;vertical-align:1px;line-height:1.7;font-weight:600;white-space:nowrap}
+.tag.ok{background:var(--green-soft);color:#1e6b30;border-color:#c9e9d3}
+.tag.warn{background:var(--amber-soft);color:#8a4b00;border-color:#f4dfb4}
+.tag.bad{background:var(--red-soft);color:#9b1c1c;border-color:#f3cfcf}
+.tag.info{background:var(--blue-soft);color:#0f4c9a;border-color:#cfe1f9}
+.tag.gray{background:#f1f4f8;color:#55627a;border-color:#e1e7ef}
+
+/* tables */
+.tw{overflow-x:auto;border:1px solid var(--line);border-radius:var(--radius);background:#fff;margin:14px 0;box-shadow:var(--shadow)}
+table{width:100%;border-collapse:collapse;font-size:13.3px;min-width:640px}
+th,td{padding:8px 11px;text-align:left;vertical-align:top;border-bottom:1px solid var(--line-2)}
+th{background:#f8fafc;color:#475467;font-weight:650;font-size:12.4px;letter-spacing:.02em;white-space:nowrap;border-bottom:1px solid var(--line)}
+tbody tr:hover{background:#fbfcfe}
+tbody tr:last-child td{border-bottom:0}
+td code{font-size:12.2px;background:#eef2f7;padding:1px 4px;border-radius:4px}
+
+/* code */
+.code{position:relative;margin:14px 0;border-radius:var(--radius);overflow:hidden;border:1px solid #1e2a3d;background:var(--code-bg);box-shadow:var(--shadow)}
+.code .bar{display:flex;align-items:center;justify-content:space-between;padding:7px 12px;background:#0b1220;border-bottom:1px solid #1e2a3d;color:#8fa3bd;font-size:11.5px}
+.code .bar .lang{letter-spacing:.08em;text-transform:uppercase;font-weight:700;color:#9fb3cc}
+.code pre{margin:0;padding:14px 16px;overflow-x:auto;color:#dbe7f5;font-size:12.6px;line-height:1.68;tab-size:4}
+.code code{color:inherit;background:none;padding:0}
+.copy{border:1px solid #2b3a52;background:#131d2e;color:#a9bcd4;font-size:11px;padding:2px 8px;border-radius:5px;cursor:pointer}
+.copy:hover{background:#1b2941;color:#e6eefb}
+.k{color:#ff9d6b}.s{color:#9be3a7}.c{color:#6f8299}.n{color:#8ec7ff}.t{color:#ffd479}
+
+/* flow diagram */
+.flow{display:flex;flex-wrap:wrap;align-items:stretch;gap:8px;margin:14px 0}
+.flow .step{flex:1 1 150px;min-width:140px;background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 12px;box-shadow:var(--shadow)}
+.flow .step b{display:block;font-size:13px;margin-bottom:2px}
+.flow .step span{font-size:11.8px;color:var(--muted);line-height:1.45}
+.flow .arrow{align-self:center;color:#b6c0cd;font-weight:700}
+
+/* topology */
+.topo{background:#fff;border:1px solid var(--line);border-radius:var(--radius);padding:18px;box-shadow:var(--shadow);margin:14px 0}
+.topo .row{display:flex;gap:12px;align-items:stretch;justify-content:center;flex-wrap:wrap;margin:8px 0}
+.node{border:1px solid #d8e0ea;border-radius:9px;padding:10px 13px;background:#fbfcfe;min-width:150px;text-align:center}
+.node b{display:block;font-size:13.2px}
+.node span{display:block;font-size:11.5px;color:var(--muted);margin-top:2px}
+.node.accent{border-color:#f6c9a8;background:#fff7f1}
+.node.blue{border-color:#c9ddf7;background:#f5f9ff}
+.topo .link{display:flex;align-items:center;gap:6px;justify-content:center;color:#7b8798;font-size:11.5px;padding:2px 0}
+.topo .link:before,.topo .link:after{content:"";height:1px;width:38px;background:#d5dce6}
+
+/* layer stack */
+.stack{border:1px solid var(--line);border-radius:var(--radius);overflow:hidden;margin:14px 0;box-shadow:var(--shadow)}
+.stack .lay{display:grid;grid-template-columns:190px 1fr;gap:0;border-bottom:1px solid var(--line)}
+.stack .lay:last-child{border-bottom:0}
+.stack .lay .nm{background:#f8fafc;padding:12px 14px;border-right:1px solid var(--line);font-weight:650;font-size:13.4px}
+.stack .lay .ds{padding:12px 14px;font-size:13.2px;color:var(--ink-2);background:#fff}
+.stack .lay.cmd .nm{background:var(--accent-soft);color:#a63c05}
+
+/* sequence */
+.seq{counter-reset:step;margin:14px 0;border-left:2px solid #e2e8f0;padding-left:0}
+.seq .it{position:relative;padding:0 0 16px 22px;counter-increment:step}
+.seq .it:before{
+  content:counter(step);position:absolute;left:-11px;top:2px;width:20px;height:20px;border-radius:50%;
+  background:#fff;border:2px solid var(--accent);color:var(--accent);font-size:11px;font-weight:700;
+  display:flex;align-items:center;justify-content:center;
+}
+.seq .it b{display:block;font-size:13.6px}
+.seq .it span{font-size:12.9px;color:var(--ink-2)}
+
+/* ER */
+.er{display:grid;grid-template-columns:repeat(3,1fr);gap:12px;margin:14px 0}
+.er .t{background:#fff;border:1px solid var(--line);border-radius:9px;overflow:hidden;box-shadow:var(--shadow)}
+.er .t .h{background:#f8fafc;padding:8px 11px;border-bottom:1px solid var(--line);font-weight:700;font-size:13px}
+.er .t .b{padding:8px 11px;font-size:12.4px;color:var(--ink-2);line-height:1.7}
+.er .pk{color:#a63c05;font-weight:700}
+.er .fk{color:#0f4c9a}
+
+/* misc */
+h2 + p.lead{margin-top:6px}
+hr.sep{border:0;border-top:1px dashed var(--line);margin:22px 0}
+details{background:#fff;border:1px solid var(--line);border-radius:9px;padding:10px 14px;margin:12px 0}
+details summary{cursor:pointer;font-weight:600;font-size:13.6px}
+details[open] summary{margin-bottom:8px}
+.kbd{font-size:11.5px;border:1px solid #cfd8e3;border-bottom-width:2px;border-radius:5px;padding:0 5px;background:#fff;color:#475467}
+.footer{margin-top:56px;padding-top:18px;border-top:1px solid var(--line);color:var(--muted);font-size:12.4px}
+
+/* responsive */
+@media (max-width:1180px){
+  .kpis{grid-template-columns:repeat(3,1fr)}
+  .g4{grid-template-columns:repeat(2,1fr)}
+}
+@media (max-width:980px){
+  #topbar{display:flex}
+  #navToggle{display:flex}
+  #sidebar{transform:translateX(-102%);transition:transform .22s ease;box-shadow:0 20px 60px rgba(16,24,40,.18);width:300px}
+  body.nav-open #sidebar{transform:translateX(0)}
+  body.nav-open #overlay{display:block}
+  main{margin-left:0}
+  .wrap{padding:0 18px 84px}
+  .hero{margin-top:12px}
+  .hero-in{padding:24px 20px}
+  .hero h1{font-size:24px}
+  .g2,.g3,.g4{grid-template-columns:1fr}
+  .er{grid-template-columns:1fr}
+  .stack .lay{grid-template-columns:1fr}
+  .stack .lay .nm{border-right:0;border-bottom:1px solid var(--line)}
+}
+@media (max-width:640px){
+  body{font-size:14.4px}
+  .kpis{grid-template-columns:repeat(2,1fr)}
+  h2{font-size:20px}
+  h3{font-size:16px}
+  table{min-width:560px}
+}
+
+/* print */
+@media print{
+  #sidebar,#topbar,#navToggle,#toTop,#overlay,#progress,.copy{display:none !important}
+  main{margin:0}
+  .wrap{max-width:none;padding:0}
+  body{background:#fff;font-size:11pt}
+  .hero{box-shadow:none;border:1px solid #ccc;background:#fff;color:#111}
+  .hero .kicker,.hero .sub,.chip{color:#333}
+  .chip{border-color:#bbb}
+  .kpi{background:#fff}
+  .kpi b{color:#111}
+  .kpi span{color:#555}
+  .card,.tw,.topo,.stack,details{box-shadow:none}
+  .code{background:#f7f8fa;border-color:#ddd}
+  .code pre{color:#111}
+  .code pre .k,.code pre .s,.code pre .c,.code pre .n,.code pre .t{color:#111 !important}
+  a{color:#111;text-decoration:none}
+  .code .bar{background:#eee;color:#333;border-color:#ddd}
+  h2{page-break-after:avoid}
+  h3{page-break-after:avoid}
+  table{page-break-inside:auto}
+  tr{page-break-inside:avoid}
+}
+</style>
+</head>
+<body>
+<div id="progress"><i></i></div>
+<div id="overlay"></div>
+<button id="navToggle" aria-label="打开目录">☰</button>
+<button id="toTop" aria-label="回到顶部">↑</button>
+
+<aside id="sidebar">
+  <div class="brand">
+    <div class="kicker">CrazyCar · Architecture Review</div>
+    <h1>工程详细分析与实现框架</h1>
+    <p>Unity 2022.3 + Spring Boot 2.7 + Vue 2.6</p>
+  </div>
+  <nav class="toc" id="toc">
+    <div class="grp">导读</div>
+    <a class="lv1" href="#doc" data-target="doc">0. 文档说明</a>
+    <a class="lv1" href="#overview" data-target="overview">1. 项目总览</a>
+    <a class="lv2" href="#ov-role" data-target="ov-role" data-parent="overview">1.1 三端定位</a>
+    <a class="lv2" href="#ov-stack" data-target="ov-stack" data-parent="overview">1.2 实测技术栈</a>
+    <a class="lv2" href="#ov-scale" data-target="ov-scale" data-parent="overview">1.3 规模与目录</a>
+    <a class="lv2" href="#ov-feature" data-target="ov-feature" data-parent="overview">1.4 功能矩阵</a>
+
+    <div class="grp">架构</div>
+    <a class="lv1" href="#arch" data-target="arch">2. 全局架构</a>
+    <a class="lv2" href="#arch-topo" data-target="arch-topo" data-parent="arch">2.1 部署拓扑</a>
+    <a class="lv2" href="#arch-flow" data-target="arch-flow" data-parent="arch">2.2 运行时数据流</a>
+    <a class="lv2" href="#arch-tradeoff" data-target="arch-tradeoff" data-parent="arch">2.3 关键设计取舍</a>
+
+    <a class="lv1" href="#client" data-target="client">3. 客户端实现框架</a>
+    <a class="lv2" href="#c-entry" data-target="c-entry" data-parent="client">3.1 架构入口与注册</a>
+    <a class="lv2" href="#c-layer" data-target="c-layer" data-parent="client">3.2 分层规则</a>
+    <a class="lv2" href="#c-launch" data-target="c-launch" data-parent="client">3.3 启动状态机</a>
+    <a class="lv2" href="#c-ui" data-target="c-ui" data-parent="client">3.4 UI 框架</a>
+    <a class="lv2" href="#c-net" data-target="c-net" data-parent="client">3.5 网络层</a>
+    <a class="lv2" href="#c-game" data-target="c-game" data-parent="client">3.6 场景与载具物理</a>
+    <a class="lv2" href="#c-room" data-target="c-room" data-parent="client">3.7 房间与匹配</a>
+    <a class="lv2" href="#c-hot" data-target="c-hot" data-parent="client">3.8 资源与代码热更</a>
+    <a class="lv2" href="#c-i18n" data-target="c-i18n" data-parent="client">3.9 本地化、设置与辅助系统</a>
+    <a class="lv2" href="#c-skill" data-target="c-skill" data-parent="client">3.10 技能系统</a>
+
+    <div class="grp">协议</div>
+    <a class="lv1" href="#proto" data-target="proto">4. 网络协议与同步</a>
+    <a class="lv2" href="#p-http" data-target="p-http" data-parent="proto">4.1 HTTP 接口</a>
+    <a class="lv2" href="#p-ws" data-target="p-ws" data-parent="proto">4.2 WebSocket</a>
+    <a class="lv2" href="#p-kcp" data-target="p-kcp" data-parent="proto">4.3 KCP</a>
+    <a class="lv2" href="#p-msg" data-target="p-msg" data-parent="proto">4.4 消息格式</a>
+    <a class="lv2" href="#p-sync" data-target="p-sync" data-parent="proto">4.5 同步模型真相</a>
+    <a class="lv2" href="#p-seq" data-target="p-seq" data-parent="proto">4.6 端到端时序</a>
+
+    <div class="grp">服务端与数据</div>
+    <a class="lv1" href="#server" data-target="server">5. 服务端实现框架</a>
+    <a class="lv2" href="#s-layer" data-target="s-layer" data-parent="server">5.1 分层与包结构</a>
+    <a class="lv2" href="#s-auth" data-target="s-auth" data-parent="server">5.2 鉴权链路</a>
+    <a class="lv2" href="#s-biz" data-target="s-biz" data-parent="server">5.3 接口与业务规则</a>
+    <a class="lv2" href="#s-ws" data-target="s-ws" data-parent="server">5.4 WebSocket 实现</a>
+    <a class="lv2" href="#s-kcp" data-target="s-kcp" data-parent="server">5.5 KCP 实现</a>
+    <a class="lv2" href="#s-task" data-target="s-task" data-parent="server">5.6 定时任务与邮件</a>
+
+    <a class="lv1" href="#data" data-target="data">6. 数据模型</a>
+    <a class="lv2" href="#d-er" data-target="d-er" data-parent="data">6.1 实体关系</a>
+    <a class="lv2" href="#d-tables" data-target="d-tables" data-parent="data">6.2 表清单</a>
+    <a class="lv2" href="#d-cols" data-target="d-cols" data-parent="data">6.3 关键字段</a>
+    <a class="lv2" href="#d-init" data-target="d-init" data-parent="data">6.4 初始化与配置</a>
+
+    <div class="grp">交付</div>
+    <a class="lv1" href="#admin" data-target="admin">7. 后台管理端</a>
+    <a class="lv2" href="#a-struct" data-target="a-struct" data-parent="admin">7.1 结构与页面</a>
+    <a class="lv2" href="#a-route" data-target="a-route" data-parent="admin">7.2 路由与接口</a>
+    <a class="lv2" href="#a-auth" data-target="a-auth" data-parent="admin">7.3 鉴权链路</a>
+
+    <a class="lv1" href="#build" data-target="build">8. 构建、发布与运行</a>
+    <a class="lv2" href="#b-client" data-target="b-client" data-parent="build">8.1 客户端</a>
+    <a class="lv2" href="#b-server" data-target="b-server" data-parent="build">8.2 服务端</a>
+    <a class="lv2" href="#b-admin" data-target="b-admin" data-parent="build">8.3 后台</a>
+    <a class="lv2" href="#b-local" data-target="b-local" data-parent="build">8.4 本地联调闭环</a>
+    <a class="lv2" href="#b-release" data-target="b-release" data-parent="build">8.5 发布清单</a>
+
+    <a class="lv1" href="#ext" data-target="ext">9. 扩展实现指南</a>
+    <a class="lv2" href="#e-page" data-target="e-page" data-parent="ext">9.1 新增 UI 页面</a>
+    <a class="lv2" href="#e-api" data-target="e-api" data-parent="ext">9.2 新增 HTTP 接口</a>
+    <a class="lv2" href="#e-msg" data-target="e-msg" data-parent="ext">9.3 新增网络消息</a>
+    <a class="lv2" href="#e-mode" data-target="e-mode" data-parent="ext">9.4 新增玩法模式</a>
+    <a class="lv2" href="#e-admin" data-target="e-admin" data-parent="ext">9.5 新增后台页面</a>
+
+    <div class="grp">评估</div>
+    <a class="lv1" href="#risk" data-target="risk">10. 风险与改进</a>
+    <a class="lv2" href="#r-p0" data-target="r-p0" data-parent="risk">10.1 P0 阻断级</a>
+    <a class="lv2" href="#r-p1" data-target="r-p1" data-parent="risk">10.2 P1 一致性</a>
+    <a class="lv2" href="#r-p2" data-target="r-p2" data-parent="risk">10.3 P2 可维护性</a>
+    <a class="lv2" href="#r-road" data-target="r-road" data-parent="risk">10.4 演进路线</a>
+
+    <a class="lv1" href="#app" data-target="app">11. 附录</a>
+    <a class="lv2" href="#ap-file" data-target="ap-file" data-parent="app">11.1 文件地图</a>
+    <a class="lv2" href="#ap-term" data-target="ap-term" data-parent="app">11.2 术语表</a>
+    <a class="lv2" href="#ap-drift" data-target="ap-drift" data-parent="app">11.3 文档与代码差异</a>
+    <a class="lv2" href="#ap-check" data-target="ap-check" data-parent="app">11.4 上线前验收清单</a>
+
+    <div class="grp">优化</div>
+    <a class="lv1" href="#perf" data-target="perf">12. 客户端性能优化</a>
+    <a class="lv2" href="#perf-hot" data-target="perf-hot" data-parent="perf">12.1 热点与处置</a>
+    <a class="lv2" href="#perf-visual" data-target="perf-visual" data-parent="perf">12.2 表现改进</a>
+    <a class="lv2" href="#perf-verify" data-target="perf-verify" data-parent="perf">12.3 验证与边界</a>
+  </nav>
+  <div class="side-foot"><span>branch master</span><span>2026-11-25</span></div>
+</aside>
+
+<main>
+<div class="wrap">
+
+<header class="hero">
+  <div class="hero-in">
+    <div class="kicker">Implementation Framework</div>
+    <h1>CrazyCar 联机赛车工程<br>详细分析与实现框架</h1>
+    <p class="sub">本报告以当前工作区代码为唯一依据，重画三端架构、协议、数据与扩展路径，并标出与仓库内既有文档不一致之处。所有结论均可在标注的文件中找到对应实现。</p>
+    <div class="chips">
+      <span class="chip">Unity 2022.3.62f3c1</span>
+      <span class="chip">URP 14.0.12</span>
+      <span class="chip">Addressables 1.22.3</span>
+      <span class="chip">HybridCLR</span>
+      <span class="chip">Spring Boot 2.7.1 / Java 17</span>
+      <span class="chip">MySQL 8</span>
+      <span class="chip">Vue 2.6 / Element 2.13</span>
+      <span class="chip">KCP + WebSocket</span>
+    </div>
+    <div class="kpis">
+      <div class="kpi"><b>193</b><span>客户端 C# 文件</span></div>
+      <div class="kpi"><b>123</b><span>服务端 Java 文件</span></div>
+      <div class="kpi"><b>15</b><span>数据库表</span></div>
+      <div class="kpi"><b>21</b><span>UI 页面预制体</span></div>
+      <div class="kpi"><b>4</b><span>构建场景</span></div>
+      <div class="kpi"><b>2</b><span>实时传输协议</span></div>
+    </div>
+  </div>
+</header>
+
+<section id="doc">
+  <h2><span class="no">0</span>文档说明</h2>
+  <p class="lead">这是一份“可落地的实现框架”，不是功能宣传页。它回答三个问题：现有代码是怎样组织的、一条请求/一局比赛真正怎么跑通、要加东西应该改哪里。</p>
+
+  <div class="grid g3">
+    <div class="card">
+      <div class="tagline">分析范围</div>
+      <h4>三端全量静态阅读</h4>
+      <p>客户端 <span class="mono">Assets/Scripts</span>、<span class="mono">Assets/HotUpdate</span>、<span class="mono">Assets/Editor</span>、Addressables 配置与场景；服务端全部 Java 源码与资源；后台 <span class="mono">src/</span> 路由、API、请求封装。</p>
+    </div>
+    <div class="card">
+      <div class="tagline">方法</div>
+      <h4>代码为准，文档为辅</h4>
+      <p>先读 <span class="mono">CLAUDE.md</span> / <span class="mono">ProjectAnalysis.md</span> / <span class="mono">docs/ONBOARDING.md</span> 建立假设，再逐项用源码与配置验证；冲突处以代码为准，并单列差异表（11.3）。</p>
+    </div>
+    <div class="card">
+      <div class="tagline">边界</div>
+      <h4>编译与联调边界</h4>
+      <p>本次没有启动 Unity 或 MySQL；服务端已用 Maven 完成 <span class="mono">compile</span> / <span class="mono">test-compile</span> / <span class="mono">package</span>，客户端改动只做了静态核对。</p>
+    </div>
+  </div>
+
+  <div class="note">
+    <b>怎么读最省时间：</b>先看 <a href="#overview">第 1 章</a> 的规模与功能矩阵，再看 <a href="#arch">第 2 章</a> 拓扑；要改代码直接跳到 <a href="#ext">第 9 章</a>；要评估能否上线，先看 <a href="#risk">第 10 章</a> 的 P0 项。
+  </div>
+
+  <h3 id="doc-conv">0.1 约定与证据标记</h3>
+  <ul>
+    <li><span class="tag info">代码</span> 直接引自仓库，路径写在代码块标题或正文中；为避免泄密，密钥、口令一律打码，只说明存在与影响。</li>
+    <li><span class="tag warn">需复核</span> 依赖运行时、平台或数据库现状，静态阅读无法给出最终结论。</li>
+    <li><span class="tag bad">缺陷</span> 会导致错误行为或安全问题，已在第 10 章给出处置建议。</li>
+    <li>所有路径均相对于仓库根目录 <span class="mono">E:\UnityPSDev\CrazyCar</span>。</li>
+  </ul>
+</section>
+
+<section id="overview">
+  <h2><span class="no">1</span>项目总览</h2>
+  <p class="lead">CrazyCar 是一套“可直接改成自己游戏”的联机赛车全栈样板：Unity 客户端负责表现与物理，Spring Boot 负责账号、资产、赛果与消息中继，Vue 后台负责运营配置。</p>
+
+  <h3 id="ov-role">1.1 三端定位</h3>
+  <div class="grid g3">
+    <div class="card">
+      <div class="tagline">Client</div>
+      <h4>Unity 客户端</h4>
+      <p><b>职责：</b>启动与热更、UI 页面、载具物理与漂移、AI、房间/匹配的客户端状态机、比赛结算上报。</p>
+      <p><b>入口：</b><span class="mono">Assets/Scenes/Login.unity</span> → <span class="mono">Launch</span> 状态机。</p>
+      <p><b>架构：</b>QFramework 变体（IOC + 分层 + 事件 + 命令）。</p>
+    </div>
+    <div class="card">
+      <div class="tagline">Server</div>
+      <h4>Spring Boot 服务端</h4>
+      <p><b>职责：</b>账号与 JWT、头像/赛车/关卡购买、排行榜与结算、房间生命周期、对局消息转发、版本与热更元数据、后台运营接口。</p>
+      <p><b>入口：</b><span class="mono">CrazyCarApplication</span>，上下文路径 <span class="mono">/CrazyCarSpringBootServer</span>，端口 <span class="mono">8081</span>。</p>
+      <p><b>特点：</b>单进程同时托管 REST / WebSocket / KCP；房间与在线状态存内存。</p>
+    </div>
+    <div class="card">
+      <div class="tagline">Admin</div>
+      <h4>Vue 运营后台</h4>
+      <p><b>职责：</b>用户/头像/装备/关卡/比赛/版本/热更资源管理，仪表盘统计。</p>
+      <p><b>入口：</b><span class="mono">CrazyCarBackground/src/main.js</span>，基于 vue-element-admin 模板裁剪。</p>
+      <p><b>鉴权：</b>登录拿 token 写入 Cookie，axios 拦截器统一加 <span class="mono">Authorization</span>。</p>
+    </div>
+  </div>
+
+  <h3 id="ov-stack">1.2 实测技术栈（与文档声明不同）</h3>
+  <p>下表全部来自 <span class="mono">CrazyCarClient/ProjectSettings/ProjectVersion.txt</span>、<span class="mono">Packages/manifest.json</span>、<span class="mono">CrazyCarServer/pom.xml</span>、<span class="mono">CrazyCarBackground/package.json</span>。</p>
+  <div class="tw">
+  <table>
+    <thead><tr><th>端</th><th>组件</th><th>仓库实测</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="6">客户端</td><td>Unity</td><td><b>2022.3.62f3c1</b></td><td>README/ONBOARDING 写 2021.3+，实际工程版本更高</td></tr>
+      <tr><td>URP</td><td><b>14.0.12</b></td><td>文档写 12.1.7，已随引擎升级</td></tr>
+      <tr><td>Addressables</td><td><b>1.22.3</b></td><td>文档写 1.19.19</td></tr>
+      <tr><td>Cinemachine / TMP</td><td>2.10.3 / 3.0.8</td><td>Timeline 1.8.6、Newtonsoft 3.2.2</td></tr>
+      <tr><td>HybridCLR</td><td>git（gitee）</td><td><span class="mono">com.code-philosophy.hybridclr</span></td></tr>
+      <tr><td>输入系统</td><td><b>旧 Input Manager</b></td><td><span class="mono">activeInputHandler: 0</span>，且依赖里没有 Input System 包；README 的“新 Input System”不成立</td></tr>
+      <tr><td rowspan="4">服务端</td><td>Spring Boot / Java</td><td>2.7.1 / 17</td><td>Maven 打包产物 <span class="mono">crazy_car.jar</span></td></tr>
+      <tr><td>持久层</td><td>MyBatis-Plus 3.5.3.2</td><td>同时引入 spring-data-jpa（主要用其事务与实体注解）</td></tr>
+      <tr><td>实时</td><td>spring-websocket + kcp-base 1.6</td><td>KCP 基于 Netty，端口 50001/50002</td></tr>
+      <tr><td>工具</td><td>Hutool 5.8.25 / Jasypt 3.0.4 / Mail</td><td>Jasypt 已配置但属性值未加密（见 10.1）</td></tr>
+      <tr><td rowspan="3">后台</td><td>Vue / Element</td><td>2.6.10 / 2.13.2</td><td>vue-router 3.0.2、Vuex 3.1.0</td></tr>
+      <tr><td>构建</td><td>vue-cli 4.4.4</td><td>Node &gt;= 8.9</td></tr>
+      <tr><td>图表</td><td>ECharts 4.2.1</td><td>仪表盘数据展示</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="ov-scale">1.3 规模与目录</h3>
+  <div class="grid g4">
+    <div class="card"><div class="tagline">Client</div><h4>193 + 6</h4><p><span class="mono">Assets/Scripts</span> 下 193 个 C#；<span class="mono">Assets/HotUpdate</span> 6 个文件（含 <span class="mono">LoginUI.cs</span>）。</p></div>
+    <div class="card"><div class="tagline">Server</div><h4>123</h4><p>Controller 23、Service 15、Mapper 15、Model 16、DTO 40。</p></div>
+    <div class="card"><div class="tagline">Admin</div><h4>31 + 36</h4><p>31 个 <span class="mono">.vue</span>、36 个 <span class="mono">.js</span>；12 个页面目录（含登录、欢迎与权限模板）。</p></div>
+    <div class="card"><div class="tagline">Assets</div><h4>21 / 4</h4><p>UI 页面预制体 21 个；构建场景 4 个（Login/Index/Loading/Game）。</p></div>
+  </div>
+
+  <div class="code">
+    <div class="bar"><span class="lang">Directory</span><button class="copy">复制</button></div>
+<pre><code>CrazyCar/
+├─ CrazyCarClient/                 # Unity 客户端
+│  ├─ Assets/Scripts/              # 主程序集（Main.asmdef）
+│  │  ├─ CrazyCar.cs               # 架构注册入口
+│  │  ├─ System/                   # 系统层（网络/资源/玩法服务）
+│  │  ├─ Model/                    # 数据层（BindableProperty）
+│  │  ├─ Command/  Event/  Query/  # 命令 / 事件 / 查询
+│  │  ├─ Game/                     # 场景内控制器（玩家、AI、地图、UI 控制器）
+│  │  ├─ UI/                       # 各页面的 View 脚本
+│  │  └─ Utility/                  # 工具（URL 常量、PlayerPrefs、路径录制）
+│  ├─ Assets/HotUpdate/            # HotUpdate.asmdef（LoginUI、Hello）
+│  ├─ Assets/Editor/               # 构建入口（Build 菜单）
+│  ├─ Assets/AB/                   # 头像、装备、语言、单机 JSON
+│  ├─ Assets/AddressableAssetsData/# Addressables 组与 Profile
+│  ├─ Assets/Prefabs/UIPage/       # 21 个 UI 页面预制体
+│  └─ Assets/Scenes/               # Login / Index / Loading / Game
+├─ CrazyCarServer/                 # Spring Boot
+│  └─ src/main/java/com/tastsong/crazycar/
+│     ├─ controller/  service/  mapper/  model/  dto/
+│     ├─ config/                   # 过滤器、WS、MyBatis、统一响应
+│     ├─ common/                   # Result / ResultCode / 枚举
+│     └─ utils/                    # JWT、消息类型
+├─ CrazyCarBackground/             # Vue 运营后台
+│  └─ src/{api,views,router,store,layout,utils}
+├─ ProjectOptimization/            # 合批、LOD、Mipmap、网络同步等专题
+├─ Document/                       # 设计 PDF
+└─ docs/ONBOARDING.md              # 知识图谱生成的人门文档</code></pre>
+  </div>
+
+  <h3 id="ov-feature">1.4 功能矩阵（以代码为准）</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>功能</th><th>实现位置</th><th>状态</th><th>关键说明</th></tr></thead>
+    <tbody>
+      <tr><td>登录 / 注册</td><td>LoginUI（HotUpdate）+ LoginController</td><td><span class="tag ok">可用</span></td><td>客户端 MD5 后上传，服务端直接字符串比对</td></tr>
+      <tr><td>单机模式</td><td><span class="mono">EnableStandAloneCommand</span> + <span class="mono">AB/StandAlone/*.json</span></td><td><span class="tag ok">可用</span></td><td>假登录 + 本地关卡/AI 数据，跳过房间与结算</td></tr>
+      <tr><td>计时赛（PvE）</td><td>TimeTrialDetailUI / TimeTrialGameUI / AIController</td><td><span class="tag ok">可用</span></td><td>纯本地比赛 + 本地 AI；旧 TimeTrial WebSocket 已注释</td></tr>
+      <tr><td>房间对战（PvP）</td><td>MatchRoomSystem + MatchRoomWebSocket/KCP + MatchWebSocket/KCP</td><td><span class="tag ok">可用</span></td><td>4 位房号、2 人上限、房主开局、16 秒倒计时</td></tr>
+      <tr><td>头像 / 赛车</td><td>AvatarController / EquipController + Addressables</td><td><span class="tag ok">可用</span></td><td>星星购买、拥有记录、穿戴与热更资源</td></tr>
+      <tr><td>排行榜</td><td>TimeTrialRankUI / RankUI + …/Rank 接口</td><td><span class="tag ok">可用</span></td><td>按用户最好成绩聚合，实时计算名次</td></tr>
+      <tr><td>版本强更</td><td>DownloadResUI + VersionController</td><td><span class="tag ok">可用</span></td><td>比较版本号数值，低于最低版本则跳下载页</td></tr>
+      <tr><td>资源热更</td><td>AddressableSystem + Addressables 组</td><td><span class="tag warn">部分可用</span></td><td>远端加载地址接线存疑（见 3.8 / 10.2）</td></tr>
+      <tr><td>代码热更</td><td>InitDllCommand + HybridCLR</td><td><span class="tag warn">示例级</span></td><td>只 <span class="mono">Assembly.Load</span> 后调用 <span class="mono">Hello.Run</span>，无 AOT 补充元数据流程</td></tr>
+      <tr><td>多语言</td><td>I18NSystem + AB/Language</td><td><span class="tag ok">可用</span></td><td>中/英/日/韩，默认 zh-cn</td></tr>
+      <tr><td>技能</td><td><span class="mono">System/SkillSystem</span></td><td><span class="tag warn">实验</span></td><td>Q 键选技、指示器、部署与命中效果俱全，但与结算无耦合</td></tr>
+      <tr><td>新手引导</td><td>GuidanceController / Circle / Rect</td><td><span class="tag ok">可用</span></td><td>Canvas 遮罩 + 高亮区域，配置式步骤</td></tr>
+      <tr><td>运营后台</td><td>CrazyCarBackground</td><td><span class="tag ok">可用</span></td><td>仪表盘、用户、头像、装备、关卡、比赛、版本、资源</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="arch">
+  <h2><span class="no">2</span>全局架构</h2>
+  <p class="lead">三端不是微服务，而是“一个 Spring Boot 进程 + 一个 Unity 客户端 + 一个静态站点”的最小闭环。理解这一点，后面的端口、状态与部署就都顺了。</p>
+
+  <h3 id="arch-topo">2.1 部署拓扑</h3>
+  <div class="topo">
+    <div class="row">
+      <div class="node accent"><b>Android / iOS</b><span>IL2CPP 包</span></div>
+      <div class="node accent"><b>PC / WebGL</b><span>编辑器与网页</span></div>
+      <div class="node blue"><b>运营后台</b><span>Vue SPA</span></div>
+    </div>
+    <div class="link">HTTP 8081 · WebSocket · UDP 50001 / 50002</div>
+    <div class="row">
+      <div class="node blue" style="min-width:320px"><b>Spring Boot 2.7.1（单进程）</b><span>REST + WebSocket + KCP Server + 定时任务</span></div>
+    </div>
+    <div class="link">JDBC（MySQL Connector/J）</div>
+    <div class="row">
+      <div class="node"><b>MySQL 8.x</b><span>crazy_car 库 · 15 张表</span></div>
+      <div class="node"><b>静态资源</b><span>/static/Addressable/{平台}/catalog_*</span></div>
+      <div class="node"><b>外部下载</b><span>pgyer / 自有 CDN</span></div>
+    </div>
+    <div class="row" style="margin-top:12px">
+      <div class="node" style="min-width:420px;background:#fffdf7;border-color:#f0dfb9"><b>关键事实</b><span>房间、在线连接、玩家状态全部在 JVM 内存（ConcurrentHashMap），进程重启即清空；数据库只存账号、资产、赛果与配置。</span></div>
+    </div>
+  </div>
+
+  <div class="tw">
+  <table>
+    <thead><tr><th>通道</th><th>地址</th><th>用途</th><th>鉴权</th></tr></thead>
+    <tbody>
+      <tr><td>REST</td><td><span class="mono">http://host:8081/CrazyCarSpringBootServer/{v1|v2}/...</span></td><td>登录、资产、关卡、结算、版本</td><td>v1 无；v2 走 <span class="mono">TokenFilter</span></td></tr>
+      <tr><td>WebSocket</td><td><span class="mono">ws://host/CrazyCarSpringBootServer/websocket/MatchWebSocket</span></td><td>对局状态中继</td><td>首包 token 绑定（已修复）</td></tr>
+      <tr><td>WebSocket</td><td><span class="mono">.../websocket/MatchRoomWebSocket</span></td><td>房间创建/加入/状态/开局</td><td>消息体 token + uid 绑定（已修复）</td></tr>
+      <tr><td>WebSocket</td><td><span class="mono">.../websocket/TimeTrialWebSocket/{id}</span></td><td>计时赛（历史遗留）</td><td><span class="tag gray">已停用</span></td></tr>
+      <tr><td>KCP</td><td><span class="mono">udp://host:50001</span>（对局）</td><td>低延迟状态中继</td><td>首包 token + 会话绑定（已修复）</td></tr>
+      <tr><td>KCP</td><td><span class="mono">udp://host:50002</span>（房间）</td><td>房间信令</td><td>token + uid 绑定（已修复）</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note warn">
+    <b>KCP 的启动方式容易被忽略：</b>KCP 服务器不是随 Spring 启动，而是在客户端第一次 POST <span class="mono">/v2/KCP/RttServer</span> 或 <span class="mono">/v2/KCP/MatchRoom</span> 时才 <span class="mono">initKCP()</span>。<br>
+    这意味着：服务端重启后，若没有任何客户端先走 HTTP 握手，直接连 UDP 是连不上的；也是客户端 <span class="mono">KCPSystem.Connect</span> 必须先 POST 一次的原因。
+  </div>
+
+  <h3 id="arch-flow">2.2 运行时数据流</h3>
+  <div class="flow">
+    <div class="step"><b>① 输入</b><span>PlayerController / InputSystemPanel 读取键鼠与手柄，转成 <span class="mono">ExecuteOperateCommand</span>。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>② 本地物理</b><span>MPlayer 在 FixedUpdate 施加力、转向、漂移；本地立即生效。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>③ 状态上报</b><span>MatchNet 每 0.1s 发 PlayerState（位置 + 速度 + 时间戳）。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>④ 服务端中继</b><span>MatchWebSocket / KCP 按 cid 广播给同局其他玩家，不修改内容。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>⑤ 远端表现</b><span>PlayerManagerSystem 收包入队，主线程插值移动；4s 无包移除。</span></div>
+  </div>
+  <p class="small">注意：服务端没有物理模拟，也没有校验位置；它是“消息交换机”，而不是权威裁判。这一点与仓库内 <span class="mono">CLAUDE.md</span>、<span class="mono">docs/ONBOARDING.md</span> 的“服务端权威物理”描述相反，详见 <a href="#ap-drift">11.3</a>。</p>
+
+  <h3 id="arch-tradeoff">2.3 关键设计取舍</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4>用内存换复杂度</h4>
+      <p>房间表、在线表、创建玩家缓存都是 <span class="mono">static ConcurrentHashMap</span>。好处是零依赖、开发快；代价是不支持多实例、重启丢房间、无法水平扩容。</p>
+    </div>
+    <div class="card">
+      <h4>用双协议换网络适配</h4>
+      <p>同一套 <span class="mono">ISocketSystem</span> 抽象下挂 WebSocket 与 KCP；WebGL 只能用 WS，移动端可选 KCP。代价是两套服务端实现需要同步维护（详见 5.4/5.5 的重复逻辑）。</p>
+    </div>
+    <div class="card">
+      <h4>用 Addressables 换包体</h4>
+      <p>UI 页面、头像、装备、语言、音效全部打成组；页面按枚举名拼路径加载。好处是加页面不改包，代价是资源缺失会变成运行时黑屏/报错，编译期无保护。</p>
+    </div>
+    <div class="card">
+      <h4>用客户端权威换手感</h4>
+      <p>本地物理零延迟，远端靠插值追。代价是外挂与不同步：位置仍由客户端上报；结算已增加服务端会话与时间窗校验，但还没有逐检查点/轨迹校验（10.2）。</p>
+    </div>
+  </div>
+</section>
+
+<section id="client">
+  <h2><span class="no">3</span>客户端实现框架</h2>
+  <p class="lead">客户端的骨架只有三件事：一张注册表（CrazyCar.cs）、一台启动状态机（Launch）、一个页面容器（UIController）。其余都是围绕它们的插件式模块。</p>
+
+  <h3 id="c-entry">3.1 架构入口与注册</h3>
+  <p><span class="mono">Assets/Scripts/CrazyCar.cs</span> 继承 <span class="mono">Architecture&lt;CrazyCar&gt;</span>，在 <span class="mono">Init()</span> 中一次性注册全部系统、模型与工具。任何 <span class="mono">IController</span>（MonoBehaviour 或命令）都能通过 <span class="mono">this.GetSystem&lt;T&gt;()</span> / <span class="mono">this.GetModel&lt;T&gt;()</span> 取到单例。</p>
+
+  <div class="code">
+    <div class="bar"><span class="lang">C# · Assets/Scripts/CrazyCar.cs</span><button class="copy">复制</button></div>
+<pre><code><span class="k">public class</span> <span class="t">CrazyCar</span> : Architecture&lt;CrazyCar&gt; {
+    <span class="k">protected override void</span> Init() {
+        RegisterSystem&lt;IPlayerManagerSystem&gt;(<span class="k">new</span> PlayerManagerSystem());
+        RegisterSystem&lt;IWebSocketSystem&gt;(<span class="k">new</span> WebSocketSystem());
+        RegisterSystem&lt;INetworkSystem&gt;(<span class="k">new</span> NetworkSystem());
+        RegisterSystem&lt;IKCPSystem&gt;(<span class="k">new</span> KCPSystem());
+        RegisterSystem&lt;IAddressableSystem&gt;(<span class="k">new</span> AddressableSystem());
+        RegisterSystem&lt;IMatchRoomSystem&gt;(<span class="k">new</span> MatchRoomSystem());
+        RegisterSystem&lt;IUISystem&gt;(<span class="k">new</span> UIControllerSystem());
+        <span class="c">// …其余 System / Model / Utility 略</span>
+        RegisterUtility&lt;IPlayerPrefsStorage&gt;(<span class="k">new</span> PlayerPrefsStorage());
+    }
+}</code></pre>
+  </div>
+
+  <h4>系统层清单（15 个）</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>接口</th><th>实现</th><th>职责</th><th>关键依赖</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">IPlayerManagerSystem</span></td><td>PlayerManagerSystem</td><td>本地/远端玩家字典、状态与操作分发、超时移除</td><td>MPlayer, INetworkSystem</td></tr>
+      <tr><td><span class="mono">INetworkSystem</span></td><td>NetworkSystem</td><td>HTTP 封装 + 协议 facade + 消息队列 + 房间进入</td><td>WS / KCP System</td></tr>
+      <tr><td><span class="mono">IWebSocketSystem</span></td><td>WebSocketSystem</td><td>UnityWebSocket 文本帧收发、断线标记</td><td>UnityWebSocket</td></tr>
+      <tr><td><span class="mono">IKCPSystem</span></td><td>KCPSystem</td><td>KCP 客户端、握手、重连、MTU/窗口参数</td><td>kcp4sharp</td></tr>
+      <tr><td><span class="mono">IMatchRoomSystem</span></td><td>MatchRoomSystem</td><td>房间五类消息的组装与响应</td><td>IMatchModel, IUserModel</td></tr>
+      <tr><td><span class="mono">IAddressableSystem</span></td><td>AddressableSystem</td><td>目录检查、下载、加载 Asset</td><td>Addressables</td></tr>
+      <tr><td><span class="mono">IUISystem</span></td><td>UIControllerSystem</td><td>对 UIController 的系统层封装</td><td>UIController</td></tr>
+      <tr><td><span class="mono">IDataParseSystem</span></td><td>DataParseSystem</td><td>JSON → Model/消息结构（手工逐字段）</td><td>LitJson</td></tr>
+      <tr><td><span class="mono">II18NSystem</span></td><td>I18NSystem</td><td>语言包、文本注册与刷新</td><td>Addressables</td></tr>
+      <tr><td><span class="mono">ISoundSystem</span></td><td>SoundSystem</td><td>音效/BGM 播放</td><td>AudioKit</td></tr>
+      <tr><td><span class="mono">IVibrationSystem</span></td><td>VibrationSystem</td><td>触感反馈</td><td>平台 API</td></tr>
+      <tr><td><span class="mono">ICheckpointSystem</span></td><td>CheckpointSystem</td><td>检查点通过次数、圈数判定与结束事件</td><td>TimeTrial/Match Model</td></tr>
+      <tr><td><span class="mono">IGuidanceSystem</span></td><td>GuidanceSystem</td><td>引导目标 Canvas 注册</td><td>UIController</td></tr>
+      <tr><td><span class="mono">IIndexCarSystem</span></td><td>IndexCarSystem</td><td>主页展台车辆与旋转</td><td>Addressables</td></tr>
+      <tr><td><span class="mono">IScreenEffectsSystem</span></td><td>ScreenEffectsSystem</td><td>速度感、模糊等屏幕效果</td><td>URP</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>模型层清单（10 个）</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>模型</th><th>核心状态</th><th>被谁驱动</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">IGameModel</span></td><td>Token、当前玩法、场景加载状态、同步间隔、重连次数、单机标记</td><td>登录、加载、网络</td></tr>
+      <tr><td><span class="mono">IUserModel</span></td><td>uid/昵称/星星/VIP/头像/装备/记住密码/引导完成</td><td>登录、购买、设置</td></tr>
+      <tr><td><span class="mono">IAvatarModel</span> / <span class="mono">IEquipModel</span></td><td>头像与赛车字典、拥有状态</td><td>Config/Detail 接口</td></tr>
+      <tr><td><span class="mono">ITimeTrialModel</span></td><td>关卡字典、当前关卡、开始/结束时间、成绩与名次</td><td>关卡页与比赛</td></tr>
+      <tr><td><span class="mono">IMatchModel</span></td><td>地图字典、房间号、房主标记、成员字典、开赛时间</td><td>房间页与比赛</td></tr>
+      <tr><td><span class="mono">IRoomMsgModel</span></td><td>玩家序号（用于起跑位）</td><td>EnterRoom</td></tr>
+      <tr><td><span class="mono">IMapControllerModel</span></td><td>当前路线 PathCreator、起点、路宽</td><td>MapController</td></tr>
+      <tr><td><span class="mono">IInputModel</span></td><td>键盘/手柄输入状态</td><td>InputSystemPanel</td></tr>
+      <tr><td><span class="mono">ISettingsModel</span></td><td>语言、音乐、音效、震动</td><td>设置页</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="c-layer">3.2 分层规则</h3>
+  <div class="stack">
+    <div class="lay"><div class="nm">ViewController</div><div class="ds">UI 页面与场景内 MonoBehaviour。允许：取 System/Model、发 Command、监听 Event。禁止：直接写 Model、直接发网络包。</div></div>
+    <div class="lay"><div class="nm">Command</div><div class="ds">跨层用例：取 System/Model/Utility，发 Event/Command。项目里 33 个命令，登录、购买、进出场景、上报状态都在这里。</div></div>
+    <div class="lay"><div class="nm">System</div><div class="ds">长生命周期业务：网络、资源、玩家、房间、检查点。允许互取 System/Model/Utility 与收发 Event。</div></div>
+    <div class="lay"><div class="nm">Model</div><div class="ds">纯状态与少量派生属性（如 <span class="mono">IsStartGame</span>、<span class="mono">GetCompleteTime()</span>）。用 <span class="mono">BindableProperty</span> 通知变化。</div></div>
+    <div class="lay"><div class="nm">Utility</div><div class="ds">第三方/平台封装：PlayerPrefs、路径录制、URL 常量、通用工具函数。</div></div>
+  </div>
+  <p>项目实际还引入了 <span class="mono">Query</span>（如 <span class="mono">UserInfoQuery</span>）承载“读模型并计算”的用例，但数量很少，未形成体系。</p>
+
+  <div class="note">
+    <b>事件与命令的边界：</b>命令负责“做一件事并可能改变状态”，事件负责“已经发生的事实”。本项目里 <span class="mono">*Event</span> 基本等同于 UI 刷新信号（如 <span class="mono">UpdateHomepageUIEvent</span>、<span class="mono">MatchRoomUpdateStatusEvent</span>），而不是领域事件。
+  </div>
+
+  <h3 id="c-launch">3.3 启动状态机</h3>
+  <p><span class="mono">Assets/Scripts/Game/Launch/Launch.cs</span> 用 QFramework 的 <span class="mono">FSM&lt;LaunchStates&gt;</span> 串联启动，每个状态一个类，失败统一进入 <span class="mono">ExitGameState</span>。</p>
+
+  <div class="flow">
+    <div class="step"><b>InitNetwork</b><span>发 InitNetworkEvent，确定 ServerType / NetType / BaseUrl；拉热更开关。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>InitUI</b><span>初始化层级容器；预加载 Loading 页。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>AssetsUpdate</b><span>加载 HotUpdate.dll；版本强更检查；Addressables 检查与下载。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>InitConfig</b><span>POST /v1/Config 拉头像配置。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>InitGameConfig</b><span>读本地设置；超管则打开 GameHelper。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>EnterGame</b><span>显示 LoginUI，隐藏下载页。</span></div>
+  </div>
+
+  <div class="tw">
+  <table>
+    <thead><tr><th>状态</th><th>关键动作</th><th>成功条件</th><th>失败去向</th></tr></thead>
+    <tbody>
+      <tr><td>InitNetwork</td><td><span class="mono">InitNetworkCommand</span>；<span class="mono">AddressableSystem.SetUpdateInfo</span> 请求 <span class="mono">/v1/AssetsUpdating</span></td><td>回调触发</td><td>—</td></tr>
+      <tr><td>InitUI</td><td><span class="mono">IUISystem.InitUI()</span> 建立六个层级链表</td><td>立即</td><td>—</td></tr>
+      <tr><td>AssetsUpdate</td><td><span class="mono">InitDllCommand</span>；显示下载页；监听 <span class="mono">FinishDownloadResEvent</span></td><td>下载/无更新/版本通过</td><td>ExitGameState</td></tr>
+      <tr><td>InitConfig</td><td>POST <span class="mono">/v1/Config</span>；解析头像</td><td>code=200</td><td>ExitGameState</td></tr>
+      <tr><td>InitGameConfig</td><td>设置不休眠；<span class="mono">SavaSettingsCommand</span>；超管 UI</td><td>立即</td><td>—</td></tr>
+      <tr><td>EnterGame</td><td>显示 LoginUI（层级 Prepare）</td><td>—</td><td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note warn">
+    <b>版本检查在热更之前：</b>真正发起强更请求的是 <span class="mono">DownloadResUI.Start()</span>（POST <span class="mono">/v1/ForcedUpdating</span>），而不是 FSM 状态本身。因此如果下载页资源加载失败，强更逻辑也不会执行。
+  </div>
+
+  <h3 id="c-ui">3.4 UI 框架</h3>
+  <p><span class="mono">UIController</span> 是场景常驻单例（<span class="mono">PersistentMonoSingleton</span>），维护三份数据：</p>
+  <ul>
+    <li><span class="mono">Transform[] levles</span>：六个层级根节点，索引即 <span class="mono">UILevelType</span>。</li>
+    <li><span class="mono">Dictionary&lt;UIPageType, GameObject&gt; pagesDict</span>：已实例化页面。</li>
+    <li><span class="mono">Dictionary&lt;UILevelType, LinkedList&lt;UIPageType&gt;&gt; pagesGroup</span>：每个层级当前挂了哪些页面。</li>
+  </ul>
+
+  <div class="code">
+    <div class="bar"><span class="lang">C# · Assets/Scripts/Game/UIController.cs</span><button class="copy">复制</button></div>
+<pre><code><span class="k">public enum</span> UILevelType { Prepare = <span class="n">0</span>, Main, UIPage, Popup, Alart, Debug }
+
+<span class="k">public void</span> ShowPage(ShowPageInfo info) { ShowPageAsync(info).Forget(); }
+
+<span class="c">// 没有则按枚举名拼路径加载，有则复用并置顶</span>
+<span class="k">string</span> pageUrl = Util.basePageUrl + info.pageType + Util.pageSuffix;
+<span class="c">// =&gt; Assets/Prefabs/UIPage/{Type}.prefab</span>
+<span class="k">var</span> obj = <span class="k">await</span> this.GetSystem&lt;IAddressableSystem&gt;().LoadAssetAsync&lt;GameObject&gt;(pageUrl);</code></pre>
+  </div>
+
+  <div class="tw">
+  <table>
+    <thead><tr><th>层级</th><th>用途</th><th>典型页面</th></tr></thead>
+    <tbody>
+      <tr><td>Prepare</td><td>启动期常驻，切换场景不销毁</td><td>LoginUI、HomepageUI、LoadingUI</td></tr>
+      <tr><td>Main</td><td>场景主界面</td><td>CommonGameUI、InputSystemPanel</td></tr>
+      <tr><td>UIPage</td><td>功能页</td><td>TimeTrialDetailUI、SettingsUI、MatchGameUI</td></tr>
+      <tr><td>Popup</td><td>浮层</td><td>预留</td></tr>
+      <tr><td>Alart</td><td>提示与确认</td><td>WarningAlert、InfoConfirmAlert</td></tr>
+      <tr><td>Debug</td><td>调试工具</td><td>GameHelper</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>页面清单（21 个预制体 / 21 个枚举项）</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>枚举</th><th>预制体</th><th>Addressable 组</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>LoginUI</td><td>LoginUI.prefab</td><td><b>WaitingHot</b></td><td>脚本在 HotUpdate 程序集；先于其它页面可用</td></tr>
+      <tr><td>HomepageUI</td><td>HomepageUI.prefab</td><td>UIPage</td><td>主页展台与各入口</td></tr>
+      <tr><td>AvatarUI / ChangeCarUI</td><td>同名</td><td>UIPage</td><td>头像、赛车购买与穿戴</td></tr>
+      <tr><td>TimeTrialDetailUI / TimeTrailGameUI / TimeTrialRankUI</td><td>同名</td><td>UIPage</td><td>注意比赛内页面拼写为 <span class="mono">TimeTrailGameUI</span></td></tr>
+      <tr><td>MatchRoomUI / MatchGameUI</td><td>同名</td><td>UIPage</td><td>房间与对局</td></tr>
+      <tr><td>RankUI / ProfileUI</td><td>同名</td><td>UIPage</td><td>总榜、个人资料</td></tr>
+      <tr><td>SettingsUI</td><td>同名</td><td>UIPage</td><td>语言/音量/震动</td></tr>
+      <tr><td>DownloadResUI / LoadingUI</td><td>同名</td><td>UIPage</td><td>下载与过场</td></tr>
+      <tr><td>CommonGameUI / InputSystemPanel</td><td>同名</td><td>UIPage</td><td>比赛 HUD 与输入面板</td></tr>
+      <tr><td>GameResultUI</td><td>同名</td><td>UIPage</td><td>根据玩法切子页</td></tr>
+      <tr><td>WarningAlert / InfoConfirmAlert</td><td>同名</td><td>UIPage</td><td>提示/确认</td></tr>
+      <tr><td>RegisterUI</td><td>同名</td><td>UIPage</td><td>注册</td></tr>
+      <tr><td>GameHelper</td><td>同名</td><td>UIPage</td><td>超管调试面板（Debug 层）</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note warn">
+    <b>命名不一致是真实存在的坑：</b>枚举是 <span class="mono">TimeTrailGameUI</span>（少一个 i），预制体同名；而详情页是 <span class="mono">TimeTrialDetailUI</span>。按枚举名拼路径的机制意味着改名必须同时改三处：枚举、预制体、Addressable 地址，否则运行时加载失败。
+  </div>
+
+  <h4>页面生命周期要点</h4>
+  <ul>
+    <li><span class="mono">ShowPageAsync</span> 在 <span class="mono">closeOther=true</span> 时会隐藏所有已建页面，但不销毁。</li>
+    <li>页面跨层级移动时（<span class="mono">levelType</span> 变化）会 <span class="mono">SetParent</span> 并迁移到新链表。</li>
+    <li><span class="mono">SetPageInfo</span> 调用页面的 <span class="mono">UIPenal.InitData(object)</span>，然后 <span class="mono">SetAsLastSibling()</span> 置顶。</li>
+    <li><span class="mono">HidePageByLevel</span> 用于切场景时批量隐藏；<span class="mono">DestoryPageByLevel</span> 用于彻底销毁。</li>
+    <li>首次加载是异步的，但 <span class="mono">ShowPage</span> 不等待——同一帧连续两次打开同一页面可能重复实例化（<span class="tag warn">需复核</span>，取决于调用时序）。</li>
+  </ul>
+
+  <h3 id="c-net">3.5 网络层</h3>
+  <p>网络层是“一个门面 + 两个实现 + 一个主线程泵”。</p>
+  <div class="code">
+    <div class="bar"><span class="lang">C# · 接口关系</span><button class="copy">复制</button></div>
+<pre><code><span class="k">public interface</span> <span class="t">ISocketSystem</span> {
+    <span class="k">void</span> Connect(<span class="k">string</span> url, <span class="k">int</span> port = <span class="n">0</span>);
+    <span class="k">void</span> SendMsgToServer(<span class="k">string</span> msg);
+    <span class="k">void</span> CloseConnect();
+    <span class="k">void</span> Reconnect();
+    Action ConnectSuccAction { <span class="k">get</span>; <span class="k">set</span>; }
+    Action BreakLineAction { <span class="k">get</span>; <span class="k">set</span>; }
+    <span class="k">bool</span> IsConnected { <span class="k">get</span>; }
+}
+
+<span class="k">public interface</span> <span class="t">INetworkSystem</span> : ISystem, ISocketSystem {
+    NetType NetType { <span class="k">get</span>; <span class="k">set</span>; }   <span class="c">// 切实现</span>
+    UniTask&lt;TaskableAccessResult&gt; Post(<span class="k">string</span> url, <span class="k">string</span> token, <span class="k">byte</span>[] body = <span class="k">null</span>);
+    UniTask&lt;<span class="k">bool</span>&gt; EnterRoom(GameType gameType, <span class="k">int</span> cid);
+}</code></pre>
+  </div>
+
+  <h4>HTTP 请求</h4>
+  <ul>
+    <li><span class="mono">UnityWebRequest</span>，超时 30s，<span class="mono">Content-Type: application/json</span>，token 放 <span class="mono">Authorization</span> 头。</li>
+    <li>统一返回 <span class="mono">TaskableAccessResult</span>：解析 <span class="mono">{code,msg,data}</span>，<span class="mono">serverCode</span> 为业务码，<span class="mono">serverData</span> 为 data 节点。</li>
+    <li>每个请求结束都会 <span class="mono">HidePage(LoadingUI)</span>；网络异常时同样隐藏并返回 <span class="mono">serverCode=-1</span>。</li>
+    <li>没有重试、没有超时取消令牌（<span class="mono">WithCancellation(default)</span>），断网时依赖 UI 层兜底。</li>
+  </ul>
+
+  <h4>Socket 与线程模型</h4>
+  <div class="code">
+    <div class="bar"><span class="lang">C# · Assets/Scripts/Game/NetworkController.cs</span><button class="copy">复制</button></div>
+<pre><code><span class="c">// KCP 在后台线程收包，只能把解析结果放队列，主线程 FixedUpdate 消费</span>
+<span class="k">private void</span> FixedUpdate() {
+    <span class="k">lock</span> (this.GetSystem&lt;INetworkSystem&gt;().MsgLock) {
+        <span class="k">while</span> (PlayerCreateMsgs.Count &gt; <span class="n">0</span>) { SendCommand(<span class="k">new</span> MakeNewPlayerCommand(...)); Dequeue(); }
+        <span class="k">while</span> (PlayerStateMsgs.Count &gt; <span class="n">0</span>)  { RespondStateAction(...); Dequeue(); }
+        <span class="c">// MatchRoomCreate / Join / Exit / Start / Status 同样在此转交</span>
+    }
+}</code></pre>
+  </div>
+  <p><b>为什么用 FixedUpdate：</b>KCP 的 <span class="mono">HandleReceive</span> 在 Netty/线程池线程执行，而 Unity API（Transform、Instantiate、UI）只能在主线程调用。队列 + 锁是这里唯一的主线程切换手段。</p>
+
+  <h4>重连</h4>
+  <p><span class="mono">NetworkController</span> 监听 <span class="mono">BreakLineAction</span>，按 <span class="mono">GameModel.ReconnectionTimeout</span>（默认 144）每秒重试一次。WebSocket 关闭码非 Normal 才重连；KCP 超时（10s）触发重连。</p>
+
+  <div class="note warn">
+    <b>KCP 实现里的线程隐患：</b><span class="mono">KCPManager.HandleReceive</span> 直接调用 <span class="mono">this.GetSystem&lt;INetworkSystem&gt;()</span> 并解析 JSON，再入队。<span class="mono">GetSystem</span> 走 QFramework 的 IOC 字典，本身没有加锁；如果后续在收包线程里访问 Model（如读 Token）会与主线程产生竞争。当前代码恰好只写队列，风险被压住，但不是结构性安全。
+  </div>
+
+  <h3 id="c-game">3.6 场景与载具物理</h3>
+  <p><b>场景链路：</b><span class="mono">Login</span>（启动与登录）→ <span class="mono">Loading</span>（异步过场）→ <span class="mono">Index</span>（主页展台）或 <span class="mono">Game</span>（比赛）。加载由 <span class="mono">LoadSceneCommand</span> 统一入口：先切到 Loading 场景，再由 <span class="mono">UISceneLoadingCtrl</span> 读取 <span class="mono">LoadingTargetSceneID</span> 异步加载目标场景。</p>
+
+  <div class="code">
+    <div class="bar"><span class="lang">C# · Assets/Scripts/Command/LoadSceneCommand.cs</span><button class="copy">复制</button></div>
+<pre><code><span class="k">public static</span> <span class="k">class</span> SceneID { <span class="c">/* Login=0, Index=1, Loading=2, Game=3 */</span> }
+
+<span class="k">protected override void</span> OnExecute() {
+    <span class="k">if</span> (GetModel&lt;IGameModel&gt;().SceneLoading) <span class="k">return</span>;
+    GetModel&lt;IGameModel&gt;().LoadingTargetSceneID.Value = mSceneID;
+    SceneManager.LoadScene((<span class="k">int</span>)SceneID.Loading);
+}</code></pre>
+  </div>
+
+  <p><b>Game 场景关键对象</b>（从 <span class="mono">Game.unity</span> 提取）：<span class="mono">NetController</span>、<span class="mono">MatchNet</span>、<span class="mono">TimeTrialNet</span>（逻辑已注释）、<span class="mono">AIController</span>、<span class="mono">PlayerController</span>、<span class="mono">ScreenEffectsController</span>、<span class="mono">CM/CM vcam1</span>（Cinemachine）、<span class="mono">FirstAngle/ThirdAngle</span> 相机位。</p>
+
+  <h4>MPlayer：一辆车的物理模型</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>维度</th><th>实现</th><th>数值/说明</th></tr></thead>
+    <tbody>
+      <tr><td>驱动</td><td>Rigidbody + <span class="mono">AddForce</span></td><td><span class="mono">normalForce=20</span>、<span class="mono">boostForce=40</span>、<span class="mono">jumpForce=10</span></td></tr>
+      <tr><td>地形贴合</td><td>车头/车尾双射线</td><td><span class="mono">groundDistance=0.7</span>，法线插值到 <span class="mono">rotationStream</span></td></tr>
+      <tr><td>转向</td><td>速度 &gt; 0.1 才转</td><td>普通 60°/s，漂移中 30°/s；倒车反向</td></tr>
+      <tr><td>漂移</td><td>按速度键（松开手刹式）</td><td>左/右偏移 ±30°，力方向偏转；0.7s/1.4s 升到 2/3 级</td></tr>
+      <tr><td>漂移加速</td><td><span class="mono">Boost</span></td><td>倍率 <span class="mono">1 + level/10</span>，即 1.0/1.1/1.2</td></tr>
+      <tr><td>复位</td><td>路线外 / 翻车</td><td>超出 <span class="mono">RoadWidth</span> 或倾角 &gt; 14°+偏移，回到最近路径点上方 2m</td></tr>
+      <tr><td>远端平滑</td><td>运动学插值</td><td>位置 + 旋转按指数平滑；远端不跑物理，漂移由操作事件驱动</td></tr>
+      <tr><td>掉线判定</td><td><span class="mono">MaxSyncDelay=4000ms</span></td><td>超过 4s 没收到状态则移除该玩家</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="code">
+    <div class="bar"><span class="lang">C# · MPlayer 关键片段</span><button class="copy">复制</button></div>
+<pre><code><span class="c">// 远端车创建时调用：关闭本地物理，FixedUpdate 直接 return</span>
+<span class="k">public void</span> SetAsRemote() {
+    isRemote = <span class="k">true</span>;
+    rig.isKinematic = <span class="k">true</span>;
+}
+
+<span class="k">public void</span> AdjustPosition(Vector3 pos, Vector3 speed, Quaternion rot) {
+    <span class="k">if</span> (!isRemote) SetAsRemote();
+    netTargetPos = pos;
+    netTargetRot = rot;
+    hasNetTarget = <span class="k">true</span>;
+    lastRecvStatusStamp = Util.GetTime();
+}
+
+<span class="k">private void</span> Update() {
+    <span class="k">if</span> (!isRemote || !hasNetTarget) <span class="k">return</span>;
+    <span class="c">// 指数平滑，与帧率无关</span>
+    <span class="k">float</span> t = <span class="n">1f</span> - Mathf.Exp(-<span class="n">12f</span> * Time.deltaTime);
+    transform.position = Vector3.Lerp(transform.position, netTargetPos, t);
+    transform.rotation = Quaternion.Slerp(transform.rotation, netTargetRot, t);
+}</code></pre>
+  </div>
+
+  <h4>AI 与检查点</h4>
+  <ul>
+    <li><span class="mono">AIController</span> 按路径距离推进：<span class="mono">distanceTravelled += equip.power / 4 * dt</span>，再用 <span class="mono">GetPointAtDistance</span> 定位与朝向。</li>
+    <li>AI 使用固定用户档案（uid=4），单机模式下从 <span class="mono">AB/StandAlone/AI.json</span> 读取。</li>
+    <li><span class="mono">CheckpointSystem</span> 在 <span class="mono">PassTimes</span> 达到关卡 <span class="mono">times</span> 时写入 <span class="mono">EndTime</span>，触发 <span class="mono">EndTimeTrialEvent</span> / <span class="mono">CompleteMatchEvent</span>。</li>
+  </ul>
+
+  <h3 id="c-room">3.7 房间与匹配</h3>
+  <p>房间流程由 <span class="mono">IMatchRoomSystem</span> 独占：连接（WS 或 KCP）→ 创建/加入 → 4 秒轮询状态 → 房主开局 → 进入对局连接。</p>
+  <div class="tw">
+  <table>
+    <thead><tr><th>步骤</th><th>客户端动作</th><th>协议</th><th>服务端响应</th></tr></thead>
+    <tbody>
+      <tr><td>建房</td><td>输入 4 位房号，<span class="mono">MatchRoomCreate()</span></td><td>WS/KCP，msg_type=3</td><td>200 / 421 房间已存在 / 422 房间数上限 / 423 token 过期</td></tr>
+      <tr><td>加入</td><td><span class="mono">MatchRoomJoin()</span></td><td>msg_type=4</td><td>200 / 404 无房 / 422 满员 / 423</td></tr>
+      <tr><td>刷新</td><td>每 4s <span class="mono">MatchRoomStatus()</span></td><td>msg_type=5</td><td>成员数组（昵称、头像、房主、能否涉水）</td></tr>
+      <tr><td>选图</td><td>房主在 <span class="mono">MatchRoomMapUI</span> 选地图</td><td>HTTP <span class="mono">/v2/Match/Map</span></td><td>地图列表（cid、name、limit_time、has_water、times）</td></tr>
+      <tr><td>开局</td><td>房主 <span class="mono">MatchRoomStart()</span></td><td>msg_type=7</td><td>写入 <span class="mono">match_class</span>，返回 cid/start_time/enroll_time</td></tr>
+      <tr><td>进场</td><td><span class="mono">EnterRoom(GameType.Match, cid)</span></td><td>HTTP <span class="mono">/v2/Game/EnterGame</span></td><td>200 或 423（非 VIP）</td></tr>
+      <tr><td>对局</td><td>关闭房间连接，连 <span class="mono">MatchWebSocket</span> 或 KCP 50001</td><td>CreatePlayer / PlayerState</td><td>广播同 cid 其他玩家</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="note warn">
+    <b>两个“人数上限”不一致：</b>服务端 <span class="mono">MatchRoomWebSocket.maxNum = 2</span>，而客户端 <span class="mono">MatchRoomStatusUI.maxNum = 1</span>。也就是说房主在只有自己时就能点开始，服务端不会拦；这会让“双人比赛”实际允许单人开局。<span class="tag warn">需产品确认</span>
+  </div>
+
+  <h3 id="c-hot">3.8 资源与代码热更</h3>
+  <h4>Addressables 分组</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>组</th><th>条目数</th><th>内容</th><th>地址规则</th></tr></thead>
+    <tbody>
+      <tr><td>UIPage</td><td>20</td><td>除 LoginUI 外的全部页面</td><td><span class="mono">Assets/Prefabs/UIPage/X.prefab</span></td></tr>
+      <tr><td>WaitingHot</td><td>2</td><td><span class="mono">HotUpdate</span>（dll.bytes）、<span class="mono">LoginUI.prefab</span></td><td>自定义短地址</td></tr>
+      <tr><td>Avatar</td><td>21</td><td>头像贴图</td><td><span class="mono">Assets/AB/Avatar/{aid}.png</span></td></tr>
+      <tr><td>Equip</td><td>8</td><td>赛车预制体</td><td><span class="mono">Assets/AB/Equip/Items/{rid}.prefab</span></td></tr>
+      <tr><td>Language</td><td>9</td><td>语言 JSON 与国旗</td><td><span class="mono">Assets/AB/Language/...</span></td></tr>
+      <tr><td>Sounds / Skill / Common / StandAlone</td><td>11 / 3 / 1 / 3</td><td>音效、技能资源、小地图 RT、单机 JSON</td><td>路径即地址</td></tr>
+      <tr><td>Built In Data</td><td>2</td><td>内置数据与场景列表</td><td>系统生成</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>下载流程</h4>
+  <div class="seq">
+    <div class="it"><b>取开关</b><span><span class="mono">POST /v1/AssetsUpdating</span> → <span class="mono">{is_on, url}</span>；<span class="mono">is_on=1</span> 时写入 <span class="mono">AddressableInfo.BaseUrl</span>，否则用 <span class="mono">Application.streamingAssetsPath</span>。</span></div>
+    <div class="it"><b>初始化目录</b><span><span class="mono">Addressables.InitializeAsync()</span> 拿到所有 key。</span></div>
+    <div class="it"><b>检查目录更新</b><span><span class="mono">CheckForCatalogUpdates(false)</span>；有更新则 <span class="mono">UpdateCatalogs()</span>。</span></div>
+    <div class="it"><b>计算下载量</b><span><span class="mono">GetDownloadSizeAsync(keys)</span>，为 0 直接放行。</span></div>
+    <div class="it"><b>下载依赖</b><span><span class="mono">DownloadDependenciesAsync(keys, Union)</span>，轮询 <span class="mono">GetDownloadStatus().Percent</span> 刷新 UI。</span></div>
+    <div class="it"><b>失败处理</b><span>累计失败 3 次后本应切换 CDN，但对应代码被注释，实际无兜底。</span></div>
+  </div>
+
+  <div class="note danger">
+    <b>远端加载地址没有真正接线：</b>Addressables Profile 里 <span class="mono">Remote.LoadPath</span> 写的是 <span class="mono">{AddressableInfo.BaseUrl}/[BuildTarget]</span>，但工程里既没有定义名为 <span class="mono">AddressableInfo.BaseUrl</span> 的 Profile 变量，也没有运行时修改 Profile 或设置 <span class="mono">InternalIdTransformFunc</span>；<span class="mono">AddressableSystem</span> 只是给一个静态字段赋值（全仓库仅两处写入，无读取）。<br>
+    结论：<span class="mono">is_on=1</span> 的远端热更链路大概率不可用，实际走的是包内 StreamingAssets 目录。<span class="tag warn">需在真机验证</span>
+  </div>
+
+  <h4>代码热更（HybridCLR）</h4>
+  <div class="code">
+    <div class="bar"><span class="lang">C# · InitDllCommand + BuildHelper</span><button class="copy">复制</button></div>
+<pre><code><span class="c">// 运行时：从 Addressable "HotUpdate" 取 dll 字节并加载</span>
+<span class="k">var</span> obj = <span class="k">await</span> GetSystem&lt;IAddressableSystem&gt;().LoadAssetAsync&lt;TextAsset&gt;(<span class="s">"HotUpdate"</span>);
+Assembly hotUpdateAss = Assembly.Load(obj.Result.bytes);
+hotUpdateAss.GetType(<span class="s">"Hello"</span>).GetMethod(<span class="s">"Run"</span>).Invoke(<span class="k">null</span>, <span class="k">null</span>);
+
+<span class="c">// 构建期：生成热更 dll → 复制为 .bytes → 打 Addressables</span>
+PrebuildCommand.GenerateAll();
+File.Copy(<span class="s">"HybridCLRData/HotUpdateDlls/{平台}/HotUpdate.dll"</span>,
+          <span class="s">"Assets/HotUpdateDll/HotUpdate.dll.bytes"</span>);
+AddressableAssetSettings.BuildPlayerContent();</code></pre>
+  </div>
+  <p><span class="mono">HotUpdate.asmdef</span> 里 <span class="mono">autoReferenced=false</span>，因此 <span class="mono">LoginUI</span> 能被主程序集以预制体方式引用，但编译期不能互相调用。当前热更只验证了“能加载并调用一个静态方法”，没有 AOT 元数据补充、没有版本灰度、没有回滚。</p>
+
+  <h3 id="c-i18n">3.9 本地化、设置与辅助系统</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4>多语言</h4>
+      <p>启动时加载 <span class="mono">AB/Language/Locales/url.json</span>，按文件名列表逐个加载语言 JSON 与国旗；<span class="mono">I18NText</span> 组件在 <span class="mono">OnEnable</span> 注册、<span class="mono">OnDisable</span> 注销，切语言时统一 <span class="mono">Reset()</span> 刷新。</p>
+      <p>默认语言 <span class="mono">zh-cn</span>；支持 en / jp / kr。缺 key 时打日志并返回空串（页面会出现空白而不是回退英文）。</p>
+    </div>
+    <div class="card">
+      <h4>设置持久化</h4>
+      <p><span class="mono">settings.stf</span> 放在 <span class="mono">Application.persistentDataPath</span>，用 <span class="mono">BinaryFormatter</span> 序列化语言、音乐、音效、震动四项。</p>
+      <p><span class="tag warn">风险</span> BinaryFormatter 已被官方标记不安全/将移除，且无版本字段；改结构后旧存档会反序列化失败并回落到默认值。</p>
+    </div>
+    <div class="card">
+      <h4>音效与震动</h4>
+      <p><span class="mono">ISoundSystem</span> 封装 AudioKit，统一 <span class="mono">SoundType</span> 枚举；<span class="mono">IVibrationSystem</span> 负责移动端触感。两者都受设置页开关控制。</p>
+    </div>
+    <div class="card">
+      <h4>新手引导</h4>
+      <p><span class="mono">GuidanceController</span> 用遮罩 + 圆形/矩形高亮定位 UI；<span class="mono">IGuidanceSystem</span> 注册目标 Canvas（UIController 或 Test）。引导完成状态存 PlayerPrefs。</p>
+    </div>
+  </div>
+
+  <h3 id="c-skill">3.10 技能系统</h3>
+  <p>技能系统是独立子域，命名空间 <span class="mono">MOBASkill</span>，结构清晰但耦合较浅：</p>
+  <div class="tw">
+  <table>
+    <thead><tr><th>层</th><th>类型</th><th>职责</th></tr></thead>
+    <tbody>
+      <tr><td>入口</td><td>CharacterSkillSystem</td><td>Q 键选技、鼠标左键释放、动画播放、指示器开关</td></tr>
+      <tr><td>管理</td><td>CharacterSkillManager</td><td>技能表、冷却/蓝量判断、生成部署器</td></tr>
+      <tr><td>数据</td><td>SkillData</td><td>id、动画名、指示器、耗蓝、冷却、部署器类型、选择器类型、命中效果类型</td></tr>
+      <tr><td>部署</td><td>Melee / Remote / Point / MoveSkillDeployer</td><td>按类型生成近战/远程/地面/位移效果</td></tr>
+      <tr><td>选择</td><td>SectorAttackSelector</td><td>扇形范围选敌</td></tr>
+      <tr><td>命中</td><td>Damage / CostMp / Move / BlowFly Impact</td><td>伤害、扣蓝、位移、击飞</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <p>比赛内通过 <span class="mono">MPlayer.Attack(id)</span> → <span class="mono">CharacterSkillSystem.OnSkillChoose</span> 触发；秒表竞技里技能只影响本地表现，不参与服务端结算，也没有命中同步与反作弊。</p>
+</section>
+
+<section id="proto">
+  <h2><span class="no">4</span>网络协议与同步</h2>
+  <p class="lead">这一章是联调与排障的核心：先看清每个接口的鉴权与返回，再理解“谁在算、谁在信”的同步模型。</p>
+
+  <h3 id="p-http">4.1 HTTP 接口</h3>
+  <p>服务端上下文路径固定为 <span class="mono">/CrazyCarSpringBootServer</span>，客户端在 <span class="mono">Util.GetServerBaseUrl()</span> 里拼成 <span class="mono">http://{host}:{port}/CrazyCarSpringBootServer/</span>。所有响应被 <span class="mono">ResponseAdvice</span> 包装为 <span class="mono">{success, code, msg, data, timestamp}</span>。</p>
+
+  <h4>v1：无鉴权 / 启动期</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>方法</th><th>路径</th><th>请求</th><th>响应 data</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><span class="mono">/v1/Login</span></td><td><span class="mono">{UserName, Password}</span>（密码为 MD5）</td><td>用户详情 + token</td><td>404 未注册 / 423 密码错</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v1/Register</span></td><td>同上</td><td>用户详情 + token</td><td>423 已存在 / 425 创建失败</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v1/Config</span></td><td>无</td><td><span class="mono">{avatars:[...]}</span></td><td>启动期头像配置</td></tr>
+      <tr><td>GET</td><td><span class="mono">/v1/TestJWT</span></td><td>Header token</td><td>bool</td><td>调试用</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v1/AssetsUpdating</span></td><td>无</td><td><span class="mono">{is_on, url}</span></td><td>热更开关与 CDN 根</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v1/ForcedUpdating</span></td><td><span class="mono">{platform, version}</span></td><td><span class="mono">{is_forced_updating, url}</span></td><td>按平台比较最低版本</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>v2：业务接口（TokenFilter 覆盖 /v2/*）</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>方法</th><th>路径</th><th>请求</th><th>响应要点</th></tr></thead>
+    <tbody>
+      <tr><td>POST</td><td><span class="mono">/v2/UserInfo/GetUser</span></td><td><span class="mono">{uid}</span></td><td>他人公开信息 + 当前装备（用于远端玩家外观）</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/UserInfo/ModifyPassword</span></td><td>旧/新密码</td><td>修改结果</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/UserInfo/recodeLogin</span></td><td>版本/平台</td><td>记录登录</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/Avatar/Detail</span></td><td>无</td><td><span class="mono">{current_aid, avatars[]}</span></td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/Avatar/Buy</span></td><td><span class="mono">{aid}</span></td><td>423 星星不足；原子扣减</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/Avatar/Change</span></td><td><span class="mono">{aid}</span></td><td>423 未拥有</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/Equip/Detail</span> / Buy / Change</td><td><span class="mono">{eid}</span></td><td>赛车列表、购买、穿戴</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/TimeTrial/Detail</span></td><td>无</td><td>关卡列表 + 是否拥有</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/TimeTrial/BuyClass</span></td><td><span class="mono">{cid}</span></td><td>已拥有则直接返回用户；否则扣星</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/TimeTrial/Result</span></td><td><span class="mono">{cid, complete_time}</span></td><td><span class="mono">{is_win, complete_time, is_break_record, reward, rank}</span></td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/TimeTrial/Rank</span></td><td><span class="mono">{cid}</span></td><td>按用户最佳成绩排名</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/Match/Map</span></td><td>无</td><td>地图/关卡列表</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/Match/Result</span></td><td><span class="mono">{cid, complete_time}</span></td><td>结算 + 完整排行榜</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/Game/EnterGame</span></td><td><span class="mono">{cid, GameType, NetType}</span></td><td>Match 需 VIP；TimeTrial 需拥有</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/KCP/RttServer</span></td><td>Header token</td><td>触发 50001 端口 KCP 初始化</td></tr>
+      <tr><td>POST</td><td><span class="mono">/v2/KCP/MatchRoom</span></td><td>Header token</td><td>触发 50002 端口 KCP 初始化</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>后台接口（/v1/Background + /v2/Background）</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>路径</th><th>用途</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">POST /v1/Background/login</span></td><td>管理员登录（返回的是游戏用户 token，见 10.1）</td></tr>
+      <tr><td><span class="mono">GET /v2/Background/getDashboardData</span></td><td>仪表盘统计（日活/月活/在线等）</td></tr>
+      <tr><td><span class="mono">GET/POST /v2/Background/getUserByUserName · updateUser</span></td><td>用户查询与修改</td></tr>
+      <tr><td><span class="mono">getAvatarInfos · updateAvatarInfo</span></td><td>头像配置</td></tr>
+      <tr><td><span class="mono">getEquipInfos · updateEquipInfo</span></td><td>赛车属性</td></tr>
+      <tr><td><span class="mono">getMatchInfos · updateMatchInfo</span></td><td>比赛地图</td></tr>
+      <tr><td><span class="mono">getTimeTrialInfos · updateTimeTrialInfo</span></td><td>计时赛关卡</td></tr>
+      <tr><td><span class="mono">getVersionList · updateVersion</span></td><td>版本与强更</td></tr>
+      <tr><td><span class="mono">getAssetsInfo · updateAssetsInfo</span></td><td>热更开关与地址</td></tr>
+      <tr><td><span class="mono">getRoutes · getRoutesByUid · getRoles · createRole · updateRole</span></td><td>后台角色与路由权限</td></tr>
+      <tr><td><span class="mono">POST /v2/Background/logout</span></td><td>退出</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="p-ws">4.2 WebSocket</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>端点</th><th>维护的状态</th><th>消息</th><th>广播规则</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">/websocket/MatchRoomWebSocket</span></td><td><span class="mono">roomMap&lt;roomId, List&lt;player&gt;&gt;</span>、<span class="mono">webSocketSet&lt;uid,roomId, conn&gt;</span></td><td>3~7</td><td>同一 roomId 的所有连接</td></tr>
+      <tr><td><span class="mono">/websocket/MatchWebSocket</span></td><td><span class="mono">webSocketSet&lt;uid,cid, conn&gt;</span>、<span class="mono">createPlayerMsgMap</span></td><td>0~9</td><td>同 cid 且排除发送者</td></tr>
+      <tr><td><span class="mono">/websocket/TimeTrialWebSocket/{id}</span></td><td><span class="mono">webSocketSet&lt;id, conn&gt;</span>（id 形如 <span class="mono">uid,cid</span>）</td><td>透传</td><td>同 cid 且排除自己</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <p><b>连接标识：</b>三个端点都用字符串键区分连接。房间是 <span class="mono">uid,roomId</span>；对局是 <span class="mono">uid,cid</span>。这意味着同一个用户重连会产生新键，旧键若未触发 <span class="mono">onClose</span> 就会残留。</p>
+
+  <h4>MatchRoom 的 token 校验</h4>
+  <div class="code">
+    <div class="bar"><span class="lang">Java · MatchRoomWebSocket.onCreateRoom</span><button class="copy">复制</button></div>
+<pre><code><span class="k">if</span> (!Util.isLegalToken(req.getToken())) {
+    resp.setCode(ResultCode.RC423.getCode());
+} <span class="k">else if</span> (roomMap.containsKey(roomId)) {
+    resp.setCode(ResultCode.RC421.getCode());
+} <span class="k">else</span> {
+    RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(curUid, userModel.getEid(), <span class="k">true</span>);
+    roomMap.put(roomId, <span class="k">new</span> ArrayList&lt;&gt;(Collections.singletonList(info)));
+    resp.setCode(ResultCode.RC200.getCode());
+}</code></pre>
+  </div>
+  <div class="note ok">
+    <b>已修复：对局通道改为“首包绑定身份”。</b><span class="mono">MatchWebSocket</span> 与 <span class="mono">KCPRttController</span> 要求第一条消息必须是带 <span class="mono">token</span> 的 <span class="mono">CreatePlayer</span>，服务端据此绑定 <span class="mono">uid/cid</span>，后续消息一律用绑定值覆盖客户端自报字段；同时要求该玩家存在未结算的 <span class="mono">play_session</span>。<br>
+    房间通道（WS/KCP）在创建/加入时校验 token，并要求 token 中的 uid 与请求 uid 一致；状态/开局/退出只使用连接绑定的房间与身份，房主才能开局。<br>
+    <b>仍存在的边界：</b>同一模式下知道 <span class="mono">cid</span> 的 VIP 玩家仍可通过 <span class="mono">EnterGame</span> 建立会话并进入该局（服务端没有持久化的房间成员表）；如需严格 2 人房，需把房间成员落到数据库或 Redis。
+  </div>
+
+  <h3 id="p-kcp">4.3 KCP</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>项</th><th>客户端</th><th>服务端</th></tr></thead>
+    <tbody>
+      <tr><td>库</td><td><span class="mono">KcpCSharp</span>（kcp4sharp）</td><td><span class="mono">kcp-base 1.6</span>（Netty）</td></tr>
+      <tr><td>对局端口</td><td>50001</td><td>50001（<span class="mono">KCPRttController</span>）</td></tr>
+      <tr><td>房间端口</td><td>50002</td><td>50002（<span class="mono">MatchRoomKCPController</span>）</td></tr>
+      <tr><td>参数</td><td><span class="mono">NoDelay(1,10,2,1)</span>、窗口 64、MTU 512、minRTO 10ms、超时 10s</td><td><span class="mono">nodelay(true,10,2,true)</span>、窗口 300、MTU 512、超时 10s</td></tr>
+      <tr><td>握手</td><td>先 POST HTTP 触发服务端 <span class="mono">initKCP()</span>，再 UDP Connect</td><td>首次 HTTP 调用时创建 <span class="mono">KcpServer</span></td></tr>
+      <tr><td>消息</td><td>UTF-8 JSON 文本</td><td>同样的 JSON，原样转发</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">
+    <b>窗口不一致：</b>客户端发送/接收窗口为 64，服务端为 300。对 10Hz、每包几百字节的状态同步影响不大，但在突发（如创建玩家广播）时服务端可缓存更多，客户端更容易丢包重传。
+  </div>
+
+  <h3 id="p-msg">4.4 消息格式</h3>
+  <p><span class="mono">MsgType</span> 在两端各有一份定义，必须手工保持一致：</p>
+  <div class="code">
+    <div class="bar"><span class="lang">C# / Java · 消息类型</span><button class="copy">复制</button></div>
+<pre><code>CreatePlayer = 0      <span class="c">// 入场：带 user_info + 初始位置/速度</span>
+PlayerState  = 1      <span class="c">// 周期状态：pos_x/y/z + speed + timestamp</span>
+DelPlayer    = 2      <span class="c">// 退场（客户端有命令，但未发现调用点）</span>
+MatchRoomCreate = 3   <span class="c">// 建房</span>
+MatchRoomJoin   = 4   <span class="c">// 加入</span>
+MatchRoomStatus = 5   <span class="c">// 房间快照</span>
+MatchRoomExit   = 6   <span class="c">// 退出</span>
+MatchRoomStart  = 7   <span class="c">// 开局</span>
+PlayerOperat      = 8 <span class="c">// 操作（水平/垂直/加速/攻击）</span>
+PlayerCompleteGame = 9 <span class="c">// 完成比赛</span></code></pre>
+  </div>
+
+  <h4>对局消息字段</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>消息</th><th>字段</th><th>示例值</th><th>备注</th></tr></thead>
+    <tbody>
+      <tr><td rowspan="2">CreatePlayer</td><td><span class="mono">msg_type, uid, cid</span></td><td><span class="mono">0, 1, 3</span></td><td>服务端用它建立 <span class="mono">uid,cid</span> 映射并广播缓存</td></tr>
+      <tr><td><span class="mono">pos_x/y/z, speed, rot_x/y/z/w, timestamp, user_info{...}</span></td><td>速度是字符串 <span class="mono">"x,y,z"</span></td><td>避免 JSON 浮点格式差异</td></tr>
+      <tr><td rowspan="2">PlayerState</td><td><span class="mono">msg_type, cid, uid</span></td><td><span class="mono">1, 3, 2</span></td><td>10Hz</td></tr>
+      <tr><td><span class="mono">pos_*, rot_*, speed, timestamp</span></td><td>坐标保留 2 位；旋转为四元数</td><td>客户端解析时四舍五入坐标</td></tr>
+      <tr><td>PlayerOperat</td><td><span class="mono">controller_type, value, timestamp</span></td><td><span class="mono">0~3, -1/0/1</span></td><td>与状态并行发送；用于关键操作即时表现</td></tr>
+      <tr><td>PlayerCompleteGame</td><td><span class="mono">complete_time</span></td><td>秒</td><td>客户端自报</td></tr>
+      <tr><td>MatchRoom*</td><td><span class="mono">room_id, uid, eid, token, cid</span></td><td>房号 4 位</td><td>房间消息结构见 <span class="mono">ReqRoomMsg</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <div class="code">
+    <div class="bar"><span class="lang">JSON · PlayerState</span><button class="copy">复制</button></div>
+<pre><code>{
+  <span class="s">"msg_type"</span>: 1,
+  <span class="s">"cid"</span>: 3,
+  <span class="s">"pos_x"</span>: 12.34,
+  <span class="s">"pos_y"</span>: 0.51,
+  <span class="s">"pos_z"</span>: -88.20,
+  <span class="s">"speed"</span>: <span class="s">"8.51,0.02,-3.10"</span>,
+  <span class="s">"timestamp"</span>: 1764000000123,
+  <span class="s">"uid"</span>: 10001
+}</code></pre>
+  </div>
+
+  <h3 id="p-sync">4.5 同步模型真相</h3>
+  <div class="note danger">
+    <b>不是“服务端权威物理”。</b>服务端的 <span class="mono">MatchWebSocket.onMessage</span> 只做两件事：<span class="mono">CreatePlayer</span> 入表并广播，其它消息按 cid 转发。没有任何位置校验、回滚、快照或输入重放。<br>
+    <span class="mono">ProjectOptimization/NetworkSync.md</span> 的描述与代码一致：“模拟车将操作发送给 Server，Server 同步给主控方”；而 <span class="mono">CLAUDE.md</span> 与 <span class="mono">docs/ONBOARDING.md</span> 写的“服务端计算物理、客户端预测”不成立。
+  </div>
+
+  <p><b>实际模型：</b>客户端权威（Client-Authoritative）+ 服务端中继（Relay）+ 远端插值。</p>
+  <div class="tw">
+  <table>
+    <thead><tr><th>环节</th><th>做法</th><th>后果</th></tr></thead>
+    <tbody>
+      <tr><td>本地移动</td><td>输入直接驱动 Rigidbody，无预测/回滚</td><td>手感零延迟</td></tr>
+      <tr><td>远端移动</td><td>每 0.1s 收位置与旋转；远端 Rigidbody 设为 kinematic，按指数平滑插值</td><td>无本地物理拉扯，转向/坡度姿态由主控端同步</td></tr>
+      <tr><td>冲突</td><td>两个客户端各自模拟，碰撞结果不一致</td><td>车与车可能“穿模”或一方无感</td></tr>
+      <tr><td>掉线</td><td>4s 无包移除远端车</td><td>网络抖动会误删，重连后靠 CreatePlayer 重建</td></tr>
+      <tr><td>结算</td><td>客户端 POST 成绩；服务端要求存在 <span class="mono">play_session</span>，并用服务端开赛/进场时间做窗口校验</td><td>已阻断“无会话提交”“隔很久补交”和大偏差；仍未做到逐检查点校验</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>若要升级为“可校验”的方案</h4>
+  <ol>
+    <li><b>最低成本：</b>服务端记录每局开赛时间，结算时用服务器时间差替代客户端上报；对位置做速度上限与路径合理性校验。</li>
+    <li><b>中等成本：</b>输入帧同步（Input Frame）+ 固定步长重放，服务端只校验关键检查点通过时间。</li>
+    <li><b>高成本：</b>服务端权威物理（专用服/无头实例），客户端预测 + 回滚；本项目的 <span class="mono">MPlayer</span> 物理与 <span class="mono">PathCreator</span> 依赖 Unity，需要迁移到可独立运行的物理实现。</li>
+  </ol>
+
+  <h3 id="p-seq">4.6 端到端时序</h3>
+  <div class="seq">
+    <div class="it"><b>登录</b><span>客户端 <span class="mono">POST /v1/Login</span>（MD5）→ 服务端查 user 表 → 生成 14h JWT → 返回用户详情；客户端写 UserModel，加载 Index。</span></div>
+    <div class="it"><b>选模式</b><span>主页点“比赛”→ <span class="mono">POST /v2/Match/Map</span> 取地图 → 打开 MatchRoomUI。</span></div>
+    <div class="it"><b>建房/加入</b><span>连接房间通道（WS 或 KCP 50002）→ 发 3/4 → 服务端建 <span class="mono">roomMap[roomId]</span> → 回 200。</span></div>
+    <div class="it"><b>房间同步</b><span>每 4s 发 5 → 服务端回成员数组 → 客户端刷新头像/昵称/是否可涉水。</span></div>
+    <div class="it"><b>开局</b><span>房主发 7（带 cid）→ 服务端 <span class="mono">createOneMatch</span> 写 <span class="mono">match_class</span>，<span class="mono">start_time = now + 16s</span> → 广播。</span></div>
+    <div class="it"><b>进房校验</b><span>客户端 <span class="mono">POST /v2/Game/EnterGame</span> → VIP 校验 → 200 → 关闭房间连接。</span></div>
+    <div class="it"><b>对局连接</b><span>连接 <span class="mono">MatchWebSocket</span>（或 50001）→ 发 CreatePlayer（含外观与起点）→ 服务端缓存并广播。</span></div>
+    <div class="it"><b>倒计时与起跑</b><span>客户端用 <span class="mono">start_time - now</span> 计算等待；MatchGameUI 先显示倒计时，再开始限时计时。</span></div>
+    <div class="it"><b>状态同步</b><span>每 0.1s 发 PlayerState；服务端转发；远端插值。关键操作另发 PlayerOperat。</span></div>
+    <div class="it"><b>完赛</b><span>通过全部检查点 → <span class="mono">complete_time = end - start</span> → 发 PlayerCompleteGame → 其他人收到后结束本局 UI。</span></div>
+    <div class="it"><b>结算</b><span><span class="mono">POST /v2/Match/Result</span> → 服务端事务：判破纪录 → 发星 → 写 <span class="mono">match_record</span> → 返回奖励与排行榜。</span></div>
+    <div class="it"><b>退出</b><span>确认退出 → 清 peers → 加载 Index → 场景销毁时 <span class="mono">MatchNet.OnDestroy</span> 关闭连接。</span></div>
+  </div>
+</section>
+
+<section id="server">
+  <h2><span class="no">5</span>服务端实现框架</h2>
+  <p class="lead">服务端是标准 MVC 加两块“非 MVC”的实时通道。REST 部分清晰，实时部分则把业务逻辑直接写进了 Endpoint 类。</p>
+
+  <h3 id="s-layer">5.1 分层与包结构</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>包</th><th>内容</th><th>约定</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">controller</span></td><td>23 个类：REST、WebSocket Endpoint、KCP Listener、后台接口</td><td>类上 <span class="mono">@Scope("prototype")</span> 常见；返回 DTO 由 <span class="mono">ResponseAdvice</span> 包装</td></tr>
+      <tr><td><span class="mono">service</span></td><td>16 个业务类</td><td>购买/发奖使用 <span class="mono">@Transactional</span> 与原子 SQL</td></tr>
+      <tr><td><span class="mono">mapper</span></td><td>15 个 MyBatis-Plus Mapper</td><td>基本无 XML，靠 <span class="mono">QueryWrapper</span></td></tr>
+      <tr><td><span class="mono">model</span></td><td>16 个实体</td><td>字段名与表列一致（<span class="mono">map-underscore-to-camel-case=false</span>）</td></tr>
+      <tr><td><span class="mono">dto.req / dto.resp</span></td><td>40+ 请求/响应对象</td><td>Lombok <span class="mono">@Data</span>，部分用 <span class="mono">@JsonProperty</span> 适配客户端大小写</td></tr>
+      <tr><td><span class="mono">config</span></td><td>TokenFilter、CORSFilter、ResponseAdvice、WebSocketConfig、MyBatisPlusConfig、ApplicationContextRegister</td><td>过滤器用 <span class="mono">@WebFilter</span>，需 <span class="mono">@ServletComponentScan</span></td></tr>
+      <tr><td><span class="mono">common</span></td><td>Result、ResultCode、GameType、NetType</td><td>统一错误码</td></tr>
+      <tr><td><span class="mono">task</span> / <span class="mono">utils</span></td><td>邮件定时任务、JWT 工具</td><td>—</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="s-auth">5.2 鉴权链路</h3>
+  <div class="flow">
+    <div class="step"><b>① 登录</b><span>校验用户名与 MD5 密码，命中则 <span class="mono">Util.createToken(uid)</span>。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>② 签发</b><span>HS256，payload 含 <span class="mono">uid</span>、<span class="mono">role</span>、<span class="mono">iat</span>、<span class="mono">nbf</span>、<span class="mono">exp</span>；有效期 14 小时；密钥来自 <span class="mono">CRAZYCAR_JWT_SECRET</span>。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>③ 携带</b><span>客户端/后台把 token 放进 <span class="mono">Authorization</span> 头。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>④ 过滤</b><span><span class="mono">TokenFilter</span> 拦截 <span class="mono">/v2/*</span>：缺失 203，非法 204，否则放行。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>⑤ 取用户</b><span>控制器里 <span class="mono">Util.getUidByToken(token)</span> 获取 uid。</span></div>
+  </div>
+  <div class="code">
+    <div class="bar"><span class="lang">Java · Util（密钥已打码）</span><button class="copy">复制</button></div>
+<pre><code><span class="k">private static final</span> String jwtKey = <span class="s">"******（硬编码在源码中，见 10.1）"</span>;
+
+<span class="k">public static</span> String createToken(<span class="k">int</span> uid) {
+    DateTime now = DateTime.now();
+    Map&lt;String,Object&gt; payload = <span class="k">new</span> HashMap&lt;&gt;();
+    payload.put(JWTPayload.ISSUED_AT, now);
+    payload.put(JWTPayload.EXPIRES_AT, now.offsetNew(DateField.HOUR, <span class="n">14</span>));
+    payload.put(<span class="s">"uid"</span>, uid);
+    <span class="k">return</span> JWTUtil.createToken(payload, jwtKey.getBytes());
+}</code></pre>
+  </div>
+
+  <div class="note ok">
+    <b>已修复：令牌按角色隔离。</b>玩家 token 的 payload 为 <span class="mono">uid + role=player</span>，后台 token 为 <span class="mono">uid + role=admin</span>；<span class="mono">TokenFilter</span> 对 <span class="mono">/v2/Background/*</span> 只接受 admin，其余 <span class="mono">/v2/*</span> 只接受 player。后台登录不再签发游戏用户 token，而是查 <span class="mono">admin_users</span> 后签发自己的管理员令牌。<br>
+    <b>口令：</b>后台口令为 BCrypt；玩家客户端仍提交 MD5 作为“口令等价物”，服务端落库统一 BCrypt，老 MD5 记录在首次成功登录时自动升级（<span class="mono">PasswordService</span>）。<br>
+    <b>仍需注意：</b>客户端与服务器之间仍是 HTTP/WS 明文，MD5 等价物可被嗅探重放；彻底解决需要 HTTPS/WSS 与端到端口令协议。
+  </div>
+
+  <h3 id="s-biz">5.3 接口与业务规则</h3>
+  <h4>购买与发奖（已做并发保护）</h4>
+  <div class="code">
+    <div class="bar"><span class="lang">Java · AvatarService.buyAvatar</span><button class="copy">复制</button></div>
+<pre><code><span class="nd">@Transactional</span>(rollbackFor = Exception.class)
+<span class="k">public boolean</span> buyAvatar(<span class="k">int</span> uid, <span class="k">int</span> aid){
+    <span class="c">// 原子扣减：UPDATE user SET star = star - ? WHERE uid = ? AND star &gt;= ?</span>
+    <span class="k">if</span> (!userService.deductUserStar(uid, getNeedStar(aid))) <span class="k">return false</span>;
+    <span class="k">return</span> addAvatarForUser(uid, aid);
+}</code></pre>
+  </div>
+  <ul>
+    <li>头像、赛车、计时赛关卡三套购买逻辑同构：查价 → 原子扣星 → 写拥有记录；失败回滚。</li>
+    <li>注册赠送：默认头像 aid=1、默认关卡 cid=1、默认赛车 eid=1、初始星星 14。</li>
+    <li>计时赛/比赛的“破纪录”判定是“与<b>本人</b>历史最好成绩比较”，不是全局纪录；全局排名另算。</li>
+    <li>结算事务（<span class="mono">settleResult</span>）：判纪录 → 发星 → 写记录，三步同事务。</li>
+  </ul>
+
+  <h4>结算的可信度问题</h4>
+  <div class="code">
+    <div class="bar"><span class="lang">Java · MatchController.getResult</span><button class="copy">复制</button></div>
+<pre><code>recordModel.setComplete_time(req.getComplete_time());   <span class="c">// 客户端上报</span>
+<span class="k">int</span> limitTime = matchClassModel.getLimit_time();
+<span class="k">if</span> (recordModel.getComplete_time() &gt; <span class="n">0</span>
+        &amp;&amp; recordModel.getComplete_time() &lt; limitTime) { resp.set_win(<span class="k">true</span>); }</code></pre>
+  </div>
+  <div class="note ok">
+    <b>已修复（时间窗校验）：</b>结算前要求存在 <span class="mono">EnterGame</span> 创建的 <span class="mono">play_session</span>；Match 用 <span class="mono">match_class.start_time</span>、TimeTrial 用会话进场时间计算服务端耗时，客户端上报值与服务端耗时的偏差超过阈值直接返回 423；结算成功后会话关闭，不能重复提交。<br>
+    <b>仍不是完全权威：</b>没有逐检查点/轨迹校验，理论上仍可在允许窗口内压低成绩；彻底解决需要输入帧或检查点上报。
+  </div>
+
+  <h3 id="s-ws">5.4 WebSocket 实现</h3>
+  <p>用 JSR-356 的 <span class="mono">@ServerEndpoint</span>，每个连接一个 Endpoint 实例，靠 <span class="mono">static ConcurrentHashMap</span> 共享房间与连接表；Spring Bean 通过 <span class="mono">ApplicationContextRegister</span> 在 <span class="mono">onOpen</span> 时手工取出。</p>
+  <div class="code">
+    <div class="bar"><span class="lang">Java · 房间广播</span><button class="copy">复制</button></div>
+<pre><code><span class="k">public void</span> sendToUser(String message, String roomId) {
+    <span class="k">for</span> (String key : webSocketSet.keySet()) {
+        <span class="k">if</span> (key.split(<span class="s">","</span>)[<span class="n">1</span>].equals(roomId)) {
+            webSocketSet.get(key).sendMessage(message);   <span class="c">// 同步阻塞发送</span>
+        }
+    }
+}</code></pre>
+  </div>
+  <ul>
+    <li><b>同步发送：</b><span class="mono">getBasicRemote().sendText</span> 是阻塞的，一个慢客户端会拖住整个广播循环。</li>
+    <li><b>错误吞掉：</b><span class="mono">onError</span> 只打日志；发送异常也只打日志，不清理失效连接。</li>
+    <li><b>退房清理：</b>已改为退房时从 <span class="mono">webSocketSet</span> 移除并更新 <span class="mono">roomMap</span>；KCP 侧用 <span class="mono">boundRooms</span> 回收连接。</li>
+    <li><b>房间解散：</b>房主退出时客户端提示“房间解散”，但服务端并不主动清空 <span class="mono">roomMap</span>，只移除该玩家；其他玩家随后 <span class="mono">Status</span> 会发现无房主。</li>
+  </ul>
+
+  <h3 id="s-kcp">5.5 KCP 实现</h3>
+  <p>两个 Controller 同时是 HTTP 端点和 <span class="mono">KcpListener</span>：HTTP 方法只负责惰性初始化 <span class="mono">KcpServer</span>，真正的收发在 <span class="mono">handleReceive</span>。</p>
+  <div class="code">
+    <div class="bar"><span class="lang">Java · 惰性启动</span><button class="copy">复制</button></div>
+<pre><code><span class="nd">@PostMapping</span>(value = <span class="s">"/RttServer"</span>)
+<span class="k">public</span> Object doGet() <span class="k">throws</span> Exception {
+    <span class="k">if</span> (!isInit) { initKCP(); isInit = <span class="k">true</span>; }   <span class="c">// 注意不是线程安全初始化</span>
+    <span class="k">return new</span> JSONObject().putOpt(<span class="s">"KCP"</span>, <span class="s">"KCP"</span>);
+}</code></pre>
+  </div>
+  <ul>
+    <li><b>RttServer 的初始化标记失效：</b><span class="mono">KCPRttController</span> 是 <span class="mono">@Scope("prototype")</span>，而 <span class="mono">isInit</span> 是实例字段，每次 HTTP 调用都会得到新实例、<span class="mono">isInit</span> 恒为 false，于是每次 POST 都会重新 <span class="mono">initKCP()</span> 尝试绑定 50001；<span class="mono">MatchRoomKCPController</span> 的 <span class="mono">isInit</span> 是 <span class="mono">static</span>，只初始化一次，但并发首连仍可能重复进入。</li>
+    <li><span class="mono">kcpSet</span> 以 <span class="mono">uid,cid</span> 为键；<span class="mono">handleClose</span> 依赖 Endpoint 实例的 <span class="mono">id</span> 字段，重连多次后可能只清掉最后一次的键。</li>
+    <li>与 WebSocket 版是两套几乎重复的房间逻辑（创建/加入/状态/退出/开局），修 bug 必须双改。</li>
+  </ul>
+
+  <h3 id="s-task">5.6 定时任务与邮件</h3>
+  <p><span class="mono">@EnableScheduling</span> 开启；<span class="mono">MailScheduledTask</span> 配合 <span class="mono">spring-boot-starter-mail</span> 发送邮件（配置文件中含明文 SMTP 口令，见 10.1）。对局与房间不依赖定时任务。</p>
+</section>
+
+<section id="data">
+  <h2><span class="no">6</span>数据模型</h2>
+  <p class="lead">15 张表，结构简单到可以直接手写 SQL 维护。真正的业务状态（房间、在线）不在数据库里。</p>
+
+  <h3 id="d-er">6.1 实体关系</h3>
+  <div class="er">
+    <div class="t">
+      <div class="h">user</div>
+      <div class="b">
+        <span class="pk">uid</span> · user_name · user_password · login_time<br>
+        aid → avatar.aid<br>
+        eid → equip.eid<br>
+        star / is_vip
+      </div>
+    </div>
+    <div class="t">
+      <div class="h">avatar / equip</div>
+      <div class="b">
+        <span class="pk">aid</span> · rid · avatar_name · star<br>
+        <span class="pk">eid</span> · rid · equip_name · star<br>
+        mass · power · max_power · can_wade · is_show
+      </div>
+    </div>
+    <div class="t">
+      <div class="h">avatar_record / equip_record</div>
+      <div class="b">
+        <span class="pk">id</span> · <span class="fk">uid</span> · <span class="fk">aid/eid</span> · update_time<br>
+        多对多拥有关系，购买时写入
+      </div>
+    </div>
+    <div class="t">
+      <div class="h">time_trial_class / record</div>
+      <div class="b">
+        <span class="pk">cid</span> · map_id · class_name · star · limit_time · times · has_water<br>
+        record：uid · cid · complete_time · record_time
+      </div>
+    </div>
+    <div class="t">
+      <div class="h">time_trial_class_record</div>
+      <div class="b">
+        <span class="pk">id</span> · <span class="fk">uid</span> · <span class="fk">cid</span> · update_time<br>
+        关卡解锁关系
+      </div>
+    </div>
+    <div class="t">
+      <div class="h">match_map / match_class / match_record</div>
+      <div class="b">
+        map：cid · map_id · class_name · star · limit_time · times<br>
+        class：cid · room_id · start_time · enroll_time<br>
+        record：uid · cid · complete_time · record_time
+      </div>
+    </div>
+    <div class="t">
+      <div class="h">version</div>
+      <div class="b"><span class="pk">id</span> · platform · version · rule · update_time · url</div>
+    </div>
+    <div class="t">
+      <div class="h">assets_updating</div>
+      <div class="b"><span class="pk">id</span> · update_time · is_on · url</div>
+    </div>
+    <div class="t">
+      <div class="h">admin_users / superuser</div>
+      <div class="b">
+        admin：uid · user_name · user_password · routes(JSON)<br>
+        superuser：后台角色/权限辅助
+      </div>
+    </div>
+  </div>
+  <p class="small">关系均为逻辑外键，数据库层没有建 FK 约束；删除/改号需要业务自己保证一致性。</p>
+
+  <h3 id="d-tables">6.2 表清单</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>表</th><th>用途</th><th>读写方</th><th>风险点</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">user</span></td><td>游戏账号与当前穿戴</td><td>登录、结算、后台</td><td>密码 MD5 无盐</td></tr>
+      <tr><td><span class="mono">admin_users</span></td><td>后台账号与路由</td><td>后台登录</td><td>明文口令、默认 123456</td></tr>
+      <tr><td><span class="mono">superuser</span></td><td>超管/调试标记</td><td>登录、GameHelper</td><td>与 user 的权限边界不清</td></tr>
+      <tr><td><span class="mono">avatar</span> / <span class="mono">avatar_record</span></td><td>头像配置与拥有</td><td>Config、Avatar 接口</td><td>—</td></tr>
+      <tr><td><span class="mono">equip</span> / <span class="mono">equip_record</span></td><td>赛车属性与拥有</td><td>Equip 接口、结算</td><td>属性直接决定物理手感，改表即改玩法</td></tr>
+      <tr><td><span class="mono">time_trial_class</span> / <span class="mono">time_trial_class_record</span></td><td>计时赛关卡与解锁</td><td>Detail/BuyClass</td><td>关卡名与地图 id 需与客户端一致</td></tr>
+      <tr><td><span class="mono">time_trial_record</span></td><td>计时赛成绩</td><td>Result/Rank</td><td>成绩由客户端上报</td></tr>
+      <tr><td><span class="mono">match_map</span> / <span class="mono">match_class</span> / <span class="mono">match_record</span></td><td>对局地图、临时赛局、成绩</td><td>Map/Start/Result</td><td>match_class 会被无上限插入</td></tr>
+      <tr><td><span class="mono">version</span></td><td>平台最低版本与下载地址</td><td>ForcedUpdating</td><td>版本号按位加权比较，跨段位会溢出语义</td></tr>
+      <tr><td><span class="mono">assets_updating</span></td><td>热更开关与 CDN</td><td>AssetsUpdating</td><td>单行配置，缺省 is_on=0</td></tr>
+      <tr><td><span class="mono">user_login_record</span></td><td>登录流水</td><td>recodeLogin、仪表盘</td><td>体积增长无人清理</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="d-cols">6.3 关键字段</h3>
+  <h4>user</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>列</th><th>类型</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>uid</td><td>int unsigned AI</td><td>主键，自增从 1 开始（脚本 AUTO_INCREMENT=5000001）</td></tr>
+      <tr><td>user_name</td><td>varchar(100)</td><td>唯一性由业务保证，未建唯一索引</td></tr>
+      <tr><td>user_password</td><td>varchar(40)</td><td>32 位 MD5（客户端计算）</td></tr>
+      <tr><td>login_time</td><td>bigint</td><td>注册时间（秒）</td></tr>
+      <tr><td>aid / eid</td><td>int</td><td>当前头像 / 当前赛车</td></tr>
+      <tr><td>star</td><td>int</td><td>货币；购买与发奖都改这一列</td></tr>
+      <tr><td>is_vip</td><td>int</td><td>进入比赛模式的硬门槛</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h4>equip（决定物理手感）</h4>
+  <div class="tw">
+  <table>
+    <thead><tr><th>列</th><th>映射到客户端</th><th>效果</th></tr></thead>
+    <tbody>
+      <tr><td>mass</td><td><span class="mono">MPlayer.gravity</span>（同名但语义为下压力）</td><td>越大越“贴地”</td></tr>
+      <tr><td>power</td><td><span class="mono">normalForce</span> 与 AI 速度</td><td>基础推力 / AI 巡航速度</td></tr>
+      <tr><td>max_power</td><td><span class="mono">boostForce</span></td><td>漂移后加速上限</td></tr>
+      <tr><td>can_wade</td><td>房间成员标记</td><td>有水地图开局校验</td></tr>
+      <tr><td>rid</td><td>Addressables 地址片段</td><td><span class="mono">AB/Equip/Items/{rid}.prefab</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="d-init">6.4 初始化与配置</h3>
+  <div class="code">
+    <div class="bar"><span class="lang">Properties · application.properties</span><button class="copy">复制</button></div>
+<pre><code>server.servlet.context-path=/CrazyCarSpringBootServer
+server.port=8081
+spring.profiles.active=dev
+
+mybatis-plus.mapper-locations=classpath:mapper/*.xml
+mybatis-plus.configuration.map-underscore-to-camel-case=false
+
+jasypt.encryptor.password=crazy_car      <span class="c"># 加密器口令本身也是明文</span>
+spring.mail.username=...                 <span class="c"># 明文 SMTP 账号/口令（见 10.1）</span></code></pre>
+  </div>
+  <div class="tw">
+  <table>
+    <thead><tr><th>Profile</th><th>数据源</th><th>SQL 初始化</th><th>影响</th></tr></thead>
+    <tbody>
+      <tr><td>dev</td><td>localhost:3306/crazy_car</td><td><span class="mono">never</span></td><td>需手工导入 data.sql</td></tr>
+      <tr><td>prod</td><td>同上（默认本机）</td><td><span class="mono">never</span>（已修复）</td><td>不再执行 data.sql；表结构只由人工执行脚本维护</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note ok">
+    <b>已修复：</b>dev/prod 均设置 <span class="mono">spring.sql.init.mode=never</span>，<span class="mono">data.sql</span> 改为“不删库、不删表”的人工初始化脚本（<span class="mono">CREATE TABLE IF NOT EXISTS</span> + <span class="mono">INSERT IGNORE</span>），并新增 <span class="mono">play_session</span> 表与 <span class="mono">user.user_password</span> 扩容迁移。<br>
+    <b>部署要求：</b>首次部署由人工执行 <span class="mono">data.sql</span> 或等价的迁移脚本；应用不会再自动改表或清库。
+  </div>
+</section>
+
+<section id="admin">
+  <h2><span class="no">7</span>后台管理端</h2>
+  <p class="lead">后台是 vue-element-admin 的裁剪版：路由固定、页面按业务分目录、接口统一走 axios 实例。</p>
+
+  <h3 id="a-struct">7.1 结构与页面</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>页面目录</th><th>功能</th><th>主要接口</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">dashboard</span></td><td>日活/月活/在线/新增等统计</td><td><span class="mono">getDashboardData</span></td></tr>
+      <tr><td><span class="mono">user</span></td><td>用户查询、编辑、封禁</td><td><span class="mono">getUserByUserName · updateUser</span></td></tr>
+      <tr><td><span class="mono">avatar</span></td><td>头像上下架与价格</td><td><span class="mono">getAvatarInfos · updateAvatarInfo</span></td></tr>
+      <tr><td><span class="mono">equip</span></td><td>赛车属性（质量/动力/涉水）</td><td><span class="mono">getEquipInfos · updateEquipInfo</span></td></tr>
+      <tr><td><span class="mono">trial</span></td><td>计时赛关卡</td><td><span class="mono">getTimeTrialInfos · updateTimeTrialInfo</span></td></tr>
+      <tr><td><span class="mono">match</span></td><td>比赛地图</td><td><span class="mono">getMatchInfos · updateMatchInfo</span></td></tr>
+      <tr><td><span class="mono">version</span></td><td>版本与强制更新</td><td><span class="mono">getVersionList · updateVersion</span></td></tr>
+      <tr><td><span class="mono">assets</span></td><td>热更开关与 CDN</td><td><span class="mono">getAssetsInfo · updateAssetsInfo</span></td></tr>
+      <tr><td><span class="mono">permission</span></td><td>角色与路由（模板保留）</td><td><span class="mono">getRoles · createRole · updateRole</span></td></tr>
+      <tr><td><span class="mono">login</span> / <span class="mono">welcome</span></td><td>登录与欢迎页</td><td><span class="mono">/v1/Background/login</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="a-route">7.2 路由与接口</h3>
+  <p>路由集中在 <span class="mono">src/router/index.js</span> 的 <span class="mono">constantRoutes</span>，没有启用动态路由：<span class="mono">/welcome</span>、<span class="mono">/dashboard</span>、<span class="mono">/user</span>、<span class="mono">/version</span>、<span class="mono">/assets</span>、<span class="mono">/avatar</span>、<span class="mono">/equip</span>、<span class="mono">/trial</span>、<span class="mono">/match</span>。权限页与 404 兜底被注释，访问未知路径会落到默认页而不是 404。</p>
+  <div class="code">
+    <div class="bar"><span class="lang">JS · src/utils/request.js</span><button class="copy">复制</button></div>
+<pre><code><span class="k">const</span> service = axios.create({ baseURL: process.env.VUE_APP_BASE_API, timeout: 5000 })
+
+service.interceptors.request.use(config =&gt; {
+  <span class="k">if</span> (store.getters.token) config.headers[<span class="s">'Authorization'</span>] = getToken()
+  <span class="k">return</span> config
+})
+
+service.interceptors.response.use(response =&gt; {
+  <span class="k">const</span> res = response.data
+  <span class="k">if</span> (res.code !== 200) { <span class="c">/* 提示；203/204 强制重新登录 */</span> }
+  <span class="k">return</span> res.data
+})</code></pre>
+  </div>
+
+  <h3 id="a-auth">7.3 鉴权链路</h3>
+  <div class="flow">
+    <div class="step"><b>登录页</b><span>提交用户名/口令到 <span class="mono">/v1/Background/login</span>。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>服务端</b><span>查 <span class="mono">admin_users</span>，BCrypt 校验口令 → 签发 <span class="mono">role=admin</span> 的独立 JWT（不再借用游戏用户）。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>前端</b><span>token 存 Cookie，Vuex 记录角色；后续请求带 <span class="mono">Authorization</span>。</span></div>
+    <div class="arrow">→</div>
+    <div class="step"><b>后端</b><span><span class="mono">TokenFilter</span> 校验签名与过期时间；不校验“是否管理员”。</span></div>
+  </div>
+  <div class="note ok">
+    <b>已修复：后台与玩家令牌分离。</b>后台登录只查 <span class="mono">admin_users</span> 并签发 <span class="mono">role=admin</span> 的令牌；<span class="mono">TokenFilter</span> 拒绝玩家令牌访问 <span class="mono">/v2/Background/*</span>，也拒绝管理员令牌调用玩家接口。后台口令使用 BCrypt，仓库中不再保留默认口令。<br>
+    <b>初始化：</b>首次部署设置环境变量 <span class="mono">CRAZYCAR_ADMIN_PASSWORD</span>，<span class="mono">AdminBootstrap</span> 会在启动时创建或升级管理员口令。
+  </div>
+</section>
+
+<section id="build">
+  <h2><span class="no">8</span>构建、发布与运行</h2>
+  <p class="lead">三条流水线互相独立，但共享“服务端先起、资源先打”的顺序约束。</p>
+
+  <h3 id="b-client">8.1 客户端</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>菜单</th><th>入口</th><th>行为</th></tr></thead>
+    <tbody>
+      <tr><td><span class="mono">Build/Local</span></td><td>ApplicationBuilder → BuildHelper.BuildGame("Local")</td><td>ServerType=Local；先生成热更 DLL 与 AB，再打应用</td></tr>
+      <tr><td><span class="mono">Build/Remote</span></td><td>同上</td><td>ServerType=Remote（线上域名）</td></tr>
+      <tr><td><span class="mono">Build/TestServer</span></td><td>同上</td><td>ServerType=TestServer</td></tr>
+      <tr><td><span class="mono">Build/HotFix</span></td><td>BuildBundleToAsset()</td><td>只生成 DLL、复制 <span class="mono">HotUpdate.dll.bytes</span>、打 Addressables</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="code">
+    <div class="bar"><span class="lang">C# · BuildHelper.BuildGame</span><button class="copy">复制</button></div>
+<pre><code><span class="k">public static void</span> BuildGame(<span class="k">string</span> type, <span class="k">string</span> path = <span class="k">null</span>) {
+    ConfigBundleID();              <span class="c">// 包名 com.TastSong.CrazyCar</span>
+    BuildBundleToAsset();          <span class="c">// HybridCLR GenerateAll + Addressables</span>
+    BuildConfig(type, () =&gt; BuildGameApplication(path));
+}</code></pre>
+  </div>
+  <ul>
+    <li>构建场景顺序：Login(0) → Index(1) → Loading(2) → Game(3)，与 <span class="mono">SceneID</span> 强绑定，不能随意调整。</li>
+    <li>目标平台：Android（Gradle/IL2CPP）、iOS（Xcode 工程）、StandaloneWindows（Development + Profiler）、WebGL（包内无脚本分支）。</li>
+    <li>Addressables 的 Local/Remote 路径在 Profile 中配置；远端变量未接线（3.8）。</li>
+  </ul>
+
+  <h3 id="b-server">8.2 服务端</h3>
+  <div class="code">
+    <div class="bar"><span class="lang">Shell</span><button class="copy">复制</button></div>
+<pre><code><span class="c"># 打包</span>
+cd CrazyCarServer
+mvn clean package -DskipTests        <span class="c"># 产物 target/crazy_car.jar</span>
+
+<span class="c"># 开发</span>
+java -jar target/crazy_car.jar --spring.profiles.active=dev
+
+<span class="c"># 生产（务必先修 data.sql / sql.init.mode，见 10.1）</span>
+java -jar target/crazy_car.jar --spring.profiles.active=prod</code></pre>
+  </div>
+  <ul>
+    <li>依赖 MySQL 8；启动前需建库并导入脚本（dev）或确保不自动重置（prod）。</li>
+    <li>端口 8081 需对外开放 REST；50001/50002 为 UDP，需要安全组放行。</li>
+    <li>JVM 时区建议固定，否则 <span class="mono">DateUtil.currentSeconds()</span> 与客户端时间戳比较会出现偏差。</li>
+  </ul>
+
+  <h3 id="b-admin">8.3 后台</h3>
+  <div class="code">
+    <div class="bar"><span class="lang">Shell</span><button class="copy">复制</button></div>
+<pre><code>cd CrazyCarBackground
+npm install
+npm run dev          <span class="c"># 本地开发，VUE_APP_BASE_API=http://localhost:8081/</span>
+npm run build:prod   <span class="c"># 产物 crazy_car_background/，静态托管</span>
+npm run lint
+npm run test:unit</code></pre>
+  </div>
+  <p><span class="mono">publish.sh</span> 会打包 zip 并用 <span class="mono">scp</span> 推到 <span class="mono">tast_server:/data/wwwroot/default/</span>，然后远程解压。脚本是硬编码主机名，换环境必须改。</p>
+
+  <h3 id="b-local">8.4 本地联调最小闭环</h3>
+  <div class="seq">
+    <div class="it"><b>起数据库</b><span>MySQL 8 建 <span class="mono">crazy_car</span>，导入 <span class="mono">data.sql</span>（会先删库，注意不要指向已有库）。</span></div>
+    <div class="it"><b>改连接</b><span>核对 <span class="mono">application-dev.properties</span> 的账号口令与端口；如本机不是 3306 需同步改。</span></div>
+    <div class="it"><b>起服务端</b><span><span class="mono">mvn spring-boot:run</span> 或 <span class="mono">java -jar</span>，确认 <span class="mono">/CrazyCarSpringBootServer/v1/Config</span> 可访问。</span></div>
+    <div class="it"><b>起客户端</b><span>Unity 打开 <span class="mono">Login.unity</span>，<span class="mono">NetController.serverType = Local</span>，Play。</span></div>
+    <div class="it"><b>走单机兜底</b><span>若服务端未就绪，登录页/下载页可切单机模式（读 <span class="mono">AB/StandAlone/Login.json</span>），先验证玩法与 UI。</span></div>
+    <div class="it"><b>双人对局</b><span>需要两个客户端实例：编辑器 + 打包 PC 包；同一房号，一个建房一个加入；确认 8081 与 UDP 50001/50002 互通。</span></div>
+  </div>
+  <div class="note warn">
+    <b>启动前必须设置的环境变量（缺一不可）：</b>
+    <ul>
+      <li><span class="mono">CRAZYCAR_JWT_SECRET</span>：至少 32 位随机串；缺失会直接拒绝启动。</li>
+      <li><span class="mono">CRAZYCAR_DB_PASSWORD</span>：数据库口令（<span class="mono">CRAZYCAR_DB_URL</span> / <span class="mono">CRAZYCAR_DB_USERNAME</span> 可选覆盖）。</li>
+      <li><span class="mono">CRAZYCAR_ADMIN_PASSWORD</span>：首次部署的后台管理员口令（至少 8 位）；不设置则后台无法登录。</li>
+      <li><span class="mono">CRAZYCAR_MAIL_USERNAME</span> / <span class="mono">CRAZYCAR_MAIL_PASSWORD</span>：可选，仅周报邮件使用。</li>
+    </ul>
+    <b>数据库：</b>应用不再自动执行 SQL；首次部署需人工执行 <span class="mono">data.sql</span>（已改为非破坏性）。
+  </div>
+
+  <div class="note warn">
+    <b>本地最容易踩的三个点：</b>
+    <ol>
+      <li>Addressables 页面地址缺失 → 点按钮没反应，Console 出现 <span class="mono">Load {Page} Page Failed</span>。</li>
+      <li>服务端重启后没先走 HTTP 握手 → KCP 连不上（KCP 是惰性启动）。</li>
+      <li>Editor 里 <span class="mono">NetController</span> 的 <span class="mono">serverType</span> 与打包时不同 → 请求打到线上或 localhost，表现为“登录一直失败”。</li>
+    </ol>
+  </div>
+
+  <h3 id="b-release">8.5 发布清单</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>顺序</th><th>动作</th><th>校验</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>数据库变更脚本评审（禁止 DROP）</td><td>prod 的 <span class="mono">sql.init.mode=never</span></td></tr>
+      <tr><td>2</td><td>服务端打包并部署</td><td><span class="mono">/v1/Config</span>、登录、结算各打一次</td></tr>
+      <tr><td>3</td><td>上传 Addressables 远端产物</td><td>catalog 与 bundle 的 hash/大小一致</td></tr>
+      <tr><td>4</td><td>更新 <span class="mono">assets_updating.url</span></td><td>客户端启动能拉到新目录</td></tr>
+      <tr><td>5</td><td>更新 <span class="mono">version</span> 最低版本</td><td>旧包会跳转下载页</td></tr>
+      <tr><td>6</td><td>客户端出包</td><td>包名、版本号、ServerType 正确</td></tr>
+      <tr><td>7</td><td>后台静态资源发布</td><td>登录、列表页、写操作</td></tr>
+    </tbody>
+  </table>
+  </div>
+</section>
+
+<section id="ext">
+  <h2><span class="no">9</span>扩展实现指南</h2>
+  <p class="lead">这一章按“改动面”从小到大排列，每条都给出完整的触点清单，照着做不会漏。</p>
+
+  <h3 id="e-page">9.1 新增一个 UI 页面</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>步骤</th><th>文件/操作</th><th>说明</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><span class="mono">UIController.cs</span> 的 <span class="mono">UIPageType</span></td><td>在末尾追加枚举，名字必须与预制体同名</td></tr>
+      <tr><td>2</td><td><span class="mono">Assets/Scripts/UI/...</span></td><td>写 View 脚本，实现 <span class="mono">IController</span>，只做展示与交互转发</td></tr>
+      <tr><td>3</td><td><span class="mono">Assets/Prefabs/UIPage/XxxUI.prefab</span></td><td>根节点挂 View；需要 <span class="mono">InitData</span> 则实现 <span class="mono">UIPenal</span></td></tr>
+      <tr><td>4</td><td>Addressables <span class="mono">UIPage</span> 组</td><td>把预制体拖入，地址保持 <span class="mono">Assets/Prefabs/UIPage/XxxUI.prefab</span></td></tr>
+      <tr><td>5</td><td>调用处</td><td><span class="mono">ShowPage(new ShowPageInfo(UIPageType.XxxUI, UILevelType.UIPage))</span></td></tr>
+      <tr><td>6</td><td>多语言</td><td>文本挂 <span class="mono">I18NText</span>，在各语言 JSON 补 key</td></tr>
+      <tr><td>7</td><td>关闭逻辑</td><td>返回按钮统一 <span class="mono">HidePage</span>，不要 <span class="mono">SetActive(false)</span> 绕过层级管理</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">
+    <b>命名检查：</b>Addressables 地址由 <span class="mono">pageType.ToString()</span> 拼接，大小写敏感。改枚举名必须同步改预制体文件名与地址，否则只会在运行时才发现。
+  </div>
+
+  <h3 id="e-api">9.2 新增一个 HTTP 接口</h3>
+  <ol>
+    <li><b>服务端：</b>在对应 Controller 加方法，返回 DTO 即可（<span class="mono">ResponseAdvice</span> 自动包 <span class="mono">{code,data}</span>）；失败用 <span class="mono">Result.failure(ResultCode.RCxxx)</span>。</li>
+    <li><b>鉴权：</b>路径放在 <span class="mono">/v2/</span> 下会被 <span class="mono">TokenFilter</span> 保护；<span class="mono">/v2/Background/*</span> 只接受管理员令牌，其余只接受玩家令牌。需要 uid 时用 <span class="mono">@RequestHeader(Util.TOKEN)</span> + <span class="mono">Util.getUidByToken</span>。</li>
+    <li><b>客户端：</b>在 <span class="mono">RequestUrl</span> 加常量；用 <span class="mono">INetworkSystem.Post(url, token, body)</span> 调用；解析写在 <span class="mono">IDataParseSystem</span>，不要散落在 UI 里。</li>
+    <li><b>错误码：</b>沿用 200/203/204/404/421/423/425；新增码同步到 <span class="mono">ResultCode</span> 与客户端 switch。</li>
+    <li><b>后台：</b>若需要运营配置，再加 <span class="mono">/v2/Background/*</span> 与 <span class="mono">src/api</span> 封装。</li>
+  </ol>
+  <div class="code">
+    <div class="bar"><span class="lang">Java · 最小示例</span><button class="copy">复制</button></div>
+<pre><code><span class="nd">@PostMapping</span>(<span class="s">"/Profile"</span>)
+<span class="k">public</span> Object profile(<span class="nd">@RequestHeader</span>(Util.TOKEN) String token) {
+    <span class="k">int</span> uid = Util.getUidByToken(token);
+    <span class="k">return</span> userService.getProfile(uid);   <span class="c">// 自动包成 {code:200,data:{...}}</span>
+}</code></pre>
+  </div>
+
+  <h3 id="e-msg">9.3 新增一个网络消息</h3>
+  <ol>
+    <li>两端同时扩展 <span class="mono">MsgType</span>（C# 与 Java），编号只增不改。</li>
+    <li>服务端：<span class="mono">MatchWebSocket.onMessage</span> 与 <span class="mono">KCPRttController.handleReceive</span> 都要加分支（两套实现），并在客户端侧 <span class="mono">NetworkSystem.RespondAction</span> 加解析。</li>
+    <li>客户端：新增 <span class="mono">*Msg</span> 结构与 <span class="mono">IDataParseSystem.ParseXxx</span>；若消息量小，直接入队主线程处理。</li>
+    <li>鉴权：对局通道已在首包绑定 uid/cid，新消息不需要重复带 uid，但涉及敏感操作时仍应在服务端校验角色与业务前置条件。</li>
+    <li>兼容：旧客户端收到未知 msg_type 会走到 <span class="mono">switch</span> 默认分支而忽略；但服务端广播是原样转发，注意不要让旧客户端解析崩溃。</li>
+  </ol>
+
+  <h3 id="e-mode">9.4 新增一个玩法模式（以“幽灵车计时赛”为例）</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4>客户端改动</h4>
+      <ul>
+        <li><span class="mono">GameType</span> 增加枚举值；<span class="mono">IGameModel.CurGameType</span> 分支处全部补齐（MPlayer、Checkpoint、MatchGameUI/TimeTrialGameUI、EnterRoom）。</li>
+        <li>新增 <span class="mono">GhostModel</span>（记录帧：时间、位置、旋转）与录制/回放组件。</li>
+        <li>在 <span class="mono">CheckpointSystem</span> 与 <span class="mono">MPlayer</span> 中区分“幽灵不参与碰撞”的层。</li>
+        <li>结算走既有 <span class="mono">/v2/TimeTrial/Result</span> 或新增接口。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>服务端与数据</h4>
+      <ul>
+        <li>新增表 <span class="mono">ghost_record(uid, cid, frames_blob, duration, created_at)</span>，或复用对象存储。</li>
+        <li>新增 <span class="mono">/v2/Ghost/Save</span> 与 <span class="mono">/v2/Ghost/Get</span>；帧数据建议压缩并限制大小。</li>
+        <li>结算接口需要区分模式，避免与真人对局成绩混排。</li>
+        <li>后台加“幽灵数据清理/封禁”入口。</li>
+      </ul>
+    </div>
+  </div>
+  <div class="note ok">
+    <b>复用原则：</b>新玩法优先复用 <span class="mono">Game</span> 场景 + <span class="mono">MapController</span> + <span class="mono">CheckpointSystem</span>，只替换“对手来源”（AI / 真人 / 录像）。这样 UI、物理、结算链路都不用重写。
+  </div>
+
+  <h3 id="e-admin">9.5 新增一个后台页面</h3>
+  <ol>
+    <li><span class="mono">src/views/&lt;biz&gt;/index.vue</span>：列表 + 编辑弹窗，沿用 Element 表格与表单。</li>
+    <li><span class="mono">src/api/&lt;biz&gt;.js</span>：封装 <span class="mono">getXxxInfos</span> / <span class="mono">updateXxxInfo</span>，统一走 <span class="mono">request</span>。</li>
+    <li><span class="mono">src/router/index.js</span>：在 <span class="mono">constantRoutes</span> 增加 Layout 子路由与 <span class="mono">meta.icon</span>。</li>
+    <li>服务端：Controller 放 <span class="mono">/v2/Background</span>，Service/Mapper 复用既有表。</li>
+    <li>若需要权限：当前模板的角色过滤被注释，需恢复 <span class="mono">permission.js</span> 与 <span class="mono">asyncRoutes</span> 或改为后端校验。</li>
+  </ol>
+</section>
+
+<section id="risk">
+  <h2><span class="no">10</span>风险与改进</h2>
+  <p class="lead">以下问题按“会不会直接毁数据/丢账号”排序，而不是按代码美观度排序。每条都给出证据位置与最小修复方案。</p>
+
+  <h3 id="r-p0">10.1 P0：阻断级（已修复，表格保留修复前基线）</h3>
+  <div class="note ok">
+    <b>2026-11-25 修复批次（范围 A）已落地：</b>
+    <ol>
+      <li><b>删库风险：</b>prod <span class="mono">spring.sql.init.mode=never</span>；<span class="mono">data.sql</span> 去掉 DROP DATABASE/DROP TABLE，改为幂等初始化；Hibernate <span class="mono">ddl-auto=none</span>。</li>
+      <li><b>JWT 密钥：</b>改为必须由 <span class="mono">CRAZYCAR_JWT_SECRET</span> 提供，缺失或短于 32 位直接拒绝启动。</li>
+      <li><b>敏感配置：</b>DB/SMTP 口令全部改为环境变量占位符，仓库内无明文口令；测试代码中的口令已移除。</li>
+      <li><b>对局鉴权：</b>WS/KCP 首包必须携带 token，服务端绑定 uid/cid 并覆盖后续消息字段；要求存在未结算的 <span class="mono">play_session</span>；token 不再转发给其他玩家。</li>
+      <li><b>成绩校验：</b>结算前必须有 <span class="mono">EnterGame</span> 会话；Match 以 <span class="mono">match_class.start_time</span>、TimeTrial 以会话进场时间做窗口校验，异常成绩返回 423。</li>
+      <li><b>后台令牌：</b>新增 <span class="mono">role</span> 声明，玩家/管理员令牌互不通用；后台登录签发独立令牌。</li>
+      <li><b>口令存储：</b>后台 BCrypt；玩家 MD5 首次登录自动升级为 BCrypt；后台默认口令从 SQL 移除，改由 <span class="mono">CRAZYCAR_ADMIN_PASSWORD</span> 引导。</li>
+    </ol>
+    下表保留修复前的风险描述，便于对照与回归。
+  </div>
+  <div class="tw">
+  <table>
+    <thead><tr><th>#</th><th>状态</th><th>问题（修复前）</th><th>证据（修复前）</th><th>影响</th><th>修复方案</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td><span class="tag ok">已修复</span></td><td><b>生产启动自动删库</b></td>
+        <td><span class="mono">application-prod.properties</span>: <span class="mono">spring.sql.init.mode=always</span>；<span class="mono">data.sql</span> 首行 <span class="mono">DROP DATABASE IF EXISTS crazy_car</span></td>
+        <td>每次 prod 启动清空全部账号、成绩、资产；不可恢复</td>
+        <td>已改 <span class="mono">never</span>；<span class="mono">data.sql</span> 幂等化并移除 DROP/CREATE</td>
+      </tr>
+      <tr><td>2</td><td><span class="tag ok">已修复</span></td><td><b>JWT 密钥硬编码在源码</b></td>
+        <td><span class="mono">utils/Util.java</span> 的 <span class="mono">jwtKey</span> 为明文字面量</td>
+        <td>拿到仓库即可伪造任意 uid 的 token，绕过全部鉴权</td>
+        <td>已改 <span class="mono">CRAZYCAR_JWT_SECRET</span>（≥32 位），缺失即拒绝启动</td>
+      </tr>
+      <tr><td>3</td><td><span class="tag warn">代码已改</span></td><td><b>数据库与邮箱口令入库</b></td>
+        <td><span class="mono">application-dev/prod.properties</span> 的 datasource 口令、<span class="mono">application.properties</span> 的 SMTP 口令均为明文；Jasypt 已引入但未加密任何值</td>
+        <td>泄露即失守数据库与邮箱</td>
+        <td>已改为环境变量占位符；请立即轮换历史口令</td>
+      </tr>
+      <tr><td>4</td><td><span class="tag ok">已修复</span></td><td><b>对局通道零鉴权</b></td>
+        <td><span class="mono">MatchWebSocket.onMessage</span> / <span class="mono">KCPRttController.handleReceive</span> 直接信任 uid/cid</td>
+        <td>可伪造任意玩家位置、注入完成消息、扰乱对局</td>
+        <td>已改为首包 token 绑定 + 会话校验；服务端覆盖 uid/cid</td>
+      </tr>
+      <tr><td>5</td><td><span class="tag warn">已缓解</span></td><td><b>成绩完全由客户端上报</b></td>
+        <td><span class="mono">MatchController/TimeTrialController.getResult</span> 只校验 0 &lt; time &lt; limit</td>
+        <td>改包刷榜、刷星、破坏经济系统</td>
+        <td>已加会话 + 服务端时间窗校验；仍建议补检查点/轨迹</td>
+      </tr>
+      <tr><td>6</td><td><span class="tag ok">已修复</span></td><td><b>管理员与玩家共用令牌</b></td>
+        <td><span class="mono">BackgroundLogin</span> 调 <span class="mono">loginService.getUserDetail</span>；<span class="mono">TokenFilter</span> 不区分角色</td>
+        <td>玩家 token 可调后台写接口；管理员操作无审计</td>
+        <td>已加 <span class="mono">role</span> 声明与过滤器角色校验；后台独立签发</td>
+      </tr>
+      <tr><td>7</td><td><span class="tag warn">已改进</span></td><td><b>默认弱口令</b></td>
+        <td><span class="mono">data.sql</span> 的 admin 账号密码为 <span class="mono">123456</span>；玩家密码为无盐 MD5</td>
+        <td>后台被直接登录；彩虹表可还原弱密码</td>
+        <td>后台 BCrypt + 空默认口令；玩家 MD5 首次登录升级；示例账号部署前重置</td>
+      </tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="r-p1">10.2 P1：一致性与功能缺陷</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>#</th><th>问题</th><th>证据</th><th>影响</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>Addressables 远端地址未接线</td><td>Profile 用 <span class="mono">{AddressableInfo.BaseUrl}</span>，但无同名变量；<span class="mono">BaseUrl</span> 只写不读</td><td>远端热更大概率不可用，实际走包内资源</td></tr>
+      <tr><td>2</td><td>房间人数上限两端不一致</td><td>服务端 <span class="mono">maxNum=2</span>，客户端 <span class="mono">MatchRoomStatusUI.maxNum=1</span></td><td>单人可开局；“双人比赛”名不副实</td></tr>
+      <tr><td>3</td><td>KCP 初始化标记失效<span class="tag ok">已修复</span></td><td><span class="mono">KCPRttController.isInit</span> 已改为 static 并加锁</td><td>RttServer 不再每次 POST 重复 bind 50001</td></tr>
+      <tr><td>4</td><td>房间逻辑双实现</td><td><span class="mono">MatchRoomWebSocket</span> 与 <span class="mono">MatchRoomKCPController</span> 近乎复制</td><td>修 bug 漏改一端，协议行为分叉</td></tr>
+      <tr><td>5</td><td>房间连接不清理<span class="tag ok">已修复</span></td><td><span class="mono">onExitRoom</span> 现在从 <span class="mono">webSocketSet</span> 移除；KCP 用 <span class="mono">boundRooms</span> 回收</td><td>退房/断线不再残留广播目标</td></tr>
+      <tr><td>6</td><td>同步发送阻塞广播</td><td><span class="mono">getBasicRemote().sendText</span></td><td>慢客户端拖慢整局</td></tr>
+      <tr><td>7</td><td>计时赛网络模块已废弃<span class="tag ok">已停用</span></td><td><span class="mono">TimeTrialNet</span> 整段注释；<span class="mono">TimeTrialWebSocket</span> 已移除 <span class="mono">@ServerEndpoint</span> 注册</td><td>减少未鉴权攻击面</td></tr>
+      <tr><td>8</td><td><span class="mono">match_class</span> 只增不删</td><td><span class="mono">createOneMatch</span> 每局 insert</td><td>表无限增长，cid 与房间号语义混杂</td></tr>
+      <tr><td>9</td><td>完成消息时间单位不一致</td><td><span class="mono">PostPlayerCompleteGameMsgCommand</span> 计时赛分支用 <span class="mono">Util.GetTime()</span>（毫秒）</td><td>若被计时赛调用会得到巨大成绩；当前仅对局使用，属潜在坑</td></tr>
+      <tr><td>10</td><td>版本比较按位加权</td><td><span class="mono">Util.getSum</span> 把 “9.10.0” 与 “9.9.0” 当整数段处理</td><td>跨段位版本号可能比较错误</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="r-p2">10.3 P2：可维护性与性能</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4>代码结构</h4>
+      <ul>
+        <li><b>手工 JSON：</b>收发包用 <span class="mono">StringBuilder</span> + 字符串键，字段改名无编译期保护；建议改 <span class="mono">Newtonsoft</span>（已在依赖里）或生成 DTO。</li>
+        <li><b>两套枚举：</b>C# 与 Java 的 <span class="mono">MsgType</span> 靠人工同步；可生成共享协议文件。</li>
+        <li><b>解析分散：</b><span class="mono">DataParseSystem</span> 600 行逐字段赋值，新增字段易漏；可用序列化库直接反序列化。</li>
+        <li><b>UI 重复：</b>各页面的按钮音效、弹窗、返回逻辑重复；可抽 <span class="mono">UIPageBase</span>。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>运行时</h4>
+      <ul>
+        <li><span class="mono">BindableProperty</span> 的 <span class="mono">Register</span> 若不注销会持有引用；UI 页面已用 <span class="mono">UnRegisterWhenGameObjectDestroyed</span>，Model 层注册是永久的。</li>
+        <li>每帧 <span class="mono">GetModel/GetSystem</span> 已被部分热路径缓存（MPlayer、AIController 有 <span class="mono">_gameModel</span> 缓存），其余仍走字典。</li>
+        <li><span class="mono">Instantiate(obj.Result)</span> 头像 Sprite 每次刷新都复制一份，频繁切页会累积。</li>
+        <li><span class="mono">BinaryFormatter</span> 反序列化在 IL2CPP/AOT 下存在裁剪与版本兼容风险。</li>
+        <li>服务端日志级别 <span class="mono">info</span> 且每请求打印 URL 与 token 校验结果，高并发下 I/O 偏重。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 id="r-road">10.4 演进路线（建议顺序）</h3>
+  <div class="seq">
+    <div class="it"><b>已完成：止血</b><span>prod 不再自动删库；JWT/DB/SMTP 口令外置并移除默认后台口令；玩家/管理员令牌分离；对局通道首包绑定 token；结算增加会话与时间窗校验。</span></div>
+    <div class="it"><b>第 2–3 周：补鉴权</b><span>对局通道连接时绑定 uid；服务端忽略消息体 uid；结算改用服务器时间 + 合理性校验。</span></div>
+    <div class="it"><b>第 4 周：协议收敛</b><span>合并房间 WS/KCP 逻辑到共享 Service；消息 DTO 化；客户端与服务端共用一份协议定义。</span></div>
+    <div class="it"><b>第 5–6 周：状态外置</b><span>把房间/在线迁到 Redis，支持多实例与滚动发布；会话粘滞或房间路由。</span></div>
+    <div class="it"><b>第 7 周起：同步升级</b><span>先做输入帧 + 关键点校验，再评估是否值得上服务端权威物理（成本最高，收益取决于作弊损失）。</span></div>
+  </div>
+</section>
+
+<section id="app">
+  <h2><span class="no">11</span>附录</h2>
+
+  <h3 id="ap-file">11.1 文件地图（高频改动）</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>关注点</th><th>客户端</th><th>服务端</th></tr></thead>
+    <tbody>
+      <tr><td>启动</td><td><span class="mono">Scripts/Game/Launch/*</span></td><td><span class="mono">CrazyCarApplication.java</span></td></tr>
+      <tr><td>注册表</td><td><span class="mono">Scripts/CrazyCar.cs</span></td><td>—</td></tr>
+      <tr><td>UI</td><td><span class="mono">Game/UIController.cs</span> + <span class="mono">Prefabs/UIPage/*</span></td><td>—</td></tr>
+      <tr><td>网络</td><td><span class="mono">System/NetworkSystem.cs</span>、<span class="mono">KCPSystem.cs</span>、<span class="mono">WebSocketSystem.cs</span>、<span class="mono">Game/NetworkController.cs</span></td><td><span class="mono">controller/MatchWebSocket.java</span>、<span class="mono">MatchRoomWebSocket.java</span>、<span class="mono">KCP*Controller.java</span></td></tr>
+      <tr><td>玩法</td><td><span class="mono">Game/MPlayer.cs</span>、<span class="mono">AIController.cs</span>、<span class="mono">MapController.cs</span>、<span class="mono">System/CheckpointSystem.cs</span></td><td><span class="mono">controller/GameController.java</span></td></tr>
+      <tr><td>结算</td><td><span class="mono">UI/*/ResultUI</span>、<span class="mono">Command/UpdateMatchResultUICommand.cs</span></td><td><span class="mono">controller/TimeTrialController.java</span>、<span class="mono">MatchController.java</span></td></tr>
+      <tr><td>资产/经济</td><td><span class="mono">UI/Avatar/*</span>、<span class="mono">UI/Equipment/*</span></td><td><span class="mono">AvatarService.java</span>、<span class="mono">EquipService.java</span>、<span class="mono">UserService.java</span></td></tr>
+      <tr><td>鉴权</td><td><span class="mono">Command/LoginCommand.cs</span></td><td><span class="mono">config/TokenFilter.java</span>、<span class="mono">utils/Util.java</span></td></tr>
+      <tr><td>热更</td><td><span class="mono">System/AddressableSystem.cs</span>、<span class="mono">Command/InitDllCommand.cs</span>、<span class="mono">Editor/BuildHelper.cs</span></td><td><span class="mono">AssetsUpdatingController.java</span>、<span class="mono">VersionController.java</span></td></tr>
+      <tr><td>数据库</td><td>—</td><td><span class="mono">resources/data.sql</span>、<span class="mono">application-*.properties</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="ap-term">11.2 术语表</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>术语</th><th>含义</th><th>在本项目中的位置</th></tr></thead>
+    <tbody>
+      <tr><td>QFramework 分层</td><td>ViewController / System / Model / Utility + Command 的 IOC 架构</td><td><span class="mono">Scripts/QFramework/QFramework.cs</span></td></tr>
+      <tr><td>BindableProperty</td><td>带 <span class="mono">Register</span> 回调的可观察值</td><td>所有 Model 字段</td></tr>
+      <tr><td>Addressables</td><td>Unity 资源分组、目录与按需下载</td><td><span class="mono">Assets/AddressableAssetsData</span></td></tr>
+      <tr><td>HybridCLR</td><td>C# 热更（解释执行 + AOT 补充元数据）</td><td><span class="mono">Assets/HotUpdate</span>、<span class="mono">Editor/BuildHelper</span></td></tr>
+      <tr><td>KCP</td><td>基于 UDP 的可靠传输，低延迟</td><td><span class="mono">KCPSystem</span> / <span class="mono">kcp-base</span></td></tr>
+      <tr><td>cid</td><td>关卡/赛局编号；对局广播的分组键</td><td><span class="mono">match_class.cid</span>、<span class="mono">time_trial_class.cid</span></td></tr>
+      <tr><td>rid</td><td>资源 ID（预制体名）</td><td><span class="mono">AB/Equip/Items/{rid}.prefab</span></td></tr>
+      <tr><td>单机模式</td><td>跳过服务端的本地假登录与本地关卡数据</td><td><span class="mono">EnableStandAloneCommand</span></td></tr>
+      <tr><td>破纪录</td><td>与本人历史最好成绩比较，不是全局第一</td><td><span class="mono">*RecordService.isBreakRecord</span></td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="ap-drift">11.3 文档与代码差异（重要）</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>主题</th><th>仓库文档写法</th><th>代码实测</th><th>建议</th></tr></thead>
+    <tbody>
+      <tr><td>Unity 版本</td><td>2021.3+</td><td>2022.3.62f3c1</td><td>更新 README / 入职文档</td></tr>
+      <tr><td>URP / Addressables</td><td>12.1.7 / 1.19.19</td><td>14.0.12 / 1.22.3</td><td>以 manifest 为准</td></tr>
+      <tr><td>输入系统</td><td>“采用新 Input System，支持手柄”</td><td>旧 Input Manager，0 处新 API</td><td>删除或补实现</td></tr>
+      <tr><td>同步模型</td><td>“服务端权威物理、客户端预测”</td><td>客户端权威 + 服务端中继</td><td>修正文档，避免误导优化方向</td></tr>
+      <tr><td>计时赛网络</td><td>“TimeTrialWebSocket 实时通信”</td><td>客户端已注释，纯本地 + AI</td><td>标注为遗留端点或下线</td></tr>
+      <tr><td>Token claim</td><td>“payload 含 jti”</td><td>使用 <span class="mono">uid</span>，无 <span class="mono">jti</span></td><td>修正文档；如需吊销机制再引入 jti</td></tr>
+      <tr><td>表名</td><td><span class="mono">all_user</span> / <span class="mono">ab_resource</span> / <span class="mono">forced_updating</span></td><td><span class="mono">user</span> / <span class="mono">assets_updating</span> / <span class="mono">version</span></td><td>以 data.sql 为准，统一文档</td></tr>
+      <tr><td>后台目录</td><td>描述为标准模板目录</td><td>确实存在，但路由为固定 constantRoutes、权限页注释</td><td>补充“权限未启用”说明</td></tr>
+      <tr><td>热更表</td><td>“ab_resource 存 hash/crc/size”</td><td>表为 <span class="mono">assets_updating(is_on,url)</span>，无 hash/crc/size</td><td>文档与实现二选一对齐</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="ap-check">11.4 上线前验收清单</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4>安全</h4>
+      <ul>
+        <li>prod 不执行 data.sql；库有备份与回滚脚本</li>
+        <li>JWT 密钥、DB/SMTP 口令全部外置并已轮换</li>
+        <li>对局通道按会话绑定 uid，消息体 uid 被忽略</li>
+        <li>后台接口有独立角色校验与操作审计</li>
+        <li>结算时间来自服务端，异常成绩可拦截</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>功能</h4>
+      <ul>
+        <li>新账号注册 → 登录 → 改头像/买车 → 进入计时赛 → 结算发星</li>
+        <li>两台设备建房/加入 → 开局 → 双方看到彼此 → 完赛排名</li>
+        <li>KCP 与 WebSocket 两种 NetType 各跑一局</li>
+        <li>断网 5 秒后恢复：重连或正确移除远端车</li>
+        <li>强更：旧版本号被拦截并跳转下载</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>资源</h4>
+      <ul>
+        <li>Addressables 远端目录可拉取，下载进度可达 100%</li>
+        <li>断网启动能走包内资源或给出明确错误</li>
+        <li>21 个 UI 页面逐一打开无加载失败日志</li>
+        <li>切语言后所有页面文本刷新，无空串</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>可运维</h4>
+      <ul>
+        <li>8081/TCP 与 50001/50002 UDP 端口策略确认</li>
+        <li>日志落盘与轮转；关键错误可告警</li>
+        <li>服务重启后房间状态有明确提示（当前会静默丢失）</li>
+        <li>后台账号与游戏账号的 uid 不再混用</li>
+      </ul>
+    </div>
+  </div>
+
+  <div class="footer">
+    <p>本报告基于代码阅读与静态分析；服务端已通过 Maven 编译、测试源码编译与打包，Unity 客户端与 MySQL 未在本次运行验证。涉及运行时行为与线上数据的结论仍需在目标环境复核。</p>
+    <p>分析基线：<span class="mono">master</span> @ <span class="mono">d2afa4e3d</span>（Merge pull request #74 from TastSong/dev/v9.8.0），生成日期 2026-11-25。</p>
+  </div>
+  </section>
+
+<section id="perf">
+  <h2><span class="no">12</span>客户端性能优化</h2>
+  <p class="lead">本轮以“消除高频分配、日志与无效网络包”为主，不改变玩法与美术资源；改动全部在 C# 层，可在不重打资源的情况下验证。</p>
+
+  <h3 id="perf-hot">12.1 热点与处置</h3>
+  <div class="tw">
+  <table>
+    <thead><tr><th>#</th><th>热点</th><th>位置</th><th>处置</th><th>预期收益</th></tr></thead>
+    <tbody>
+      <tr><td>1</td><td>每个状态包都做 JSON 序列化并打 Warning 日志</td><td><span class="mono">DataParseSystem</span> 的 4 个 Parse 方法</td><td>删除逐包日志</td><td>消除 10–20 次/秒的字符串序列化与日志 IO</td></tr>
+      <tr><td>2</td><td>手柄轴与空格键每帧上报操作</td><td><span class="mono">InputSystemPanel.Update</span></td><td>轴值变化才发；空格改为 <span class="mono">GetKeyDown/Up</span>；W/S 增加抬键复位</td><td>操作包从约 50/s 降到个位数/s</td></tr>
+      <tr><td>3</td><td><span class="mono">Input.GetJoystickNames()</span> 每帧分配数组</td><td><span class="mono">InputSystemPanel.Update</span></td><td>1 秒检测一次并缓存</td><td>消除每帧 string[] GC</td></tr>
+      <tr><td>4</td><td>头像 Sprite 被 <span class="mono">Instantiate</span> 克隆</td><td>9 处 UI（首页/头像/资料/榜单/房间/结算）</td><td>直接引用资源；房间头像按 aid 缓存</td><td>消除重复 Sprite 对象、降低 GC 与切页卡顿</td></tr>
+      <tr><td>5</td><td>遮挡淡化每 0.02s 做 RaycastAll、逐命中建 List、反复取 <span class="mono">renderer.materials</span></td><td><span class="mono">EasyObjectsFade.FixedUpdate</span></td><td>检测间隔 0.2s；Renderer→Material[] 缓存；淡入淡出共用 <span class="mono">WaitForSeconds</span></td><td>检测频率降至 5Hz，材质实例化与数组分配大幅减少</td></tr>
+      <tr><td>6</td><td>远端车跑完整物理；每个网络包启动协程并分配等待对象</td><td><span class="mono">MPlayer</span></td><td>远端改为 kinematic，按位置+旋转指数插值；漂移表现由操作事件驱动</td><td>省掉远端地面射线/施力，消除每包协程分配，转向更平滑</td></tr>
+      <tr><td>7</td><td>循环内反复 new WaitForSeconds</td><td><span class="mono">MatchRoomStatusUI</span>、<span class="mono">MatchNet</span>、<span class="mono">KeepSpeedUp</span></td><td>缓存等待对象 / 改用帧等待</td><td>4s 轮询与 0.1s 上报不再产生等待对象</td></tr>
+      <tr><td>8</td><td>新玩家入场时同一 uid 被状态包刷出多个 HTTP 请求</td><td><span class="mono">PlayerManagerSystem.AdjustPeerPlayer</span></td><td>在途 uid 去重（HashSet + lock）</td><td>每个 uid 只发一次 <span class="mono">GetUser</span></td></tr>
+      <tr><td>9</td><td><span class="mono">FixedUpdate</span> 内重复 <span class="mono">GetSystem/GetModel</span></td><td><span class="mono">NetworkController</span></td><td><span class="mono">Awake</span> 缓存网络/玩家/房间/GameModel</td><td>每物理帧少约 10 次 IOC 字典查找</td></tr>
+      <tr><td>10</td><td>检查点材质每帧写 <span class="mono">ClipValue</span></td><td><span class="mono">Checkpoint.Update</span></td><td>值变化才 <span class="mono">SetFloat</span></td><td>静止时零材质写入</td></tr>
+      <tr><td>11</td><td>无统一帧率目标</td><td><span class="mono">InitGameConfigState</span></td><td><span class="mono">targetFrameRate=60</span>、关闭 vSync</td><td>移动端避免锁 30fps，帧率更稳定</td></tr>
+      <tr><td>12</td><td>连续切车时旧资源晚到覆盖新车</td><td><span class="mono">MPlayerStyle.ChangeEquip</span></td><td>请求序号，仅应用最后一次</td><td>消除切车闪烁与错误模型</td></tr>
+    </tbody>
+  </table>
+  </div>
+
+  <h3 id="perf-visual">12.2 表现改进</h3>
+  <div class="grid g2">
+    <div class="card">
+      <h4>画面与 UI</h4>
+      <ul>
+        <li>头像与榜单不再克隆 Sprite，切页无重复对象、无额外内存增长。</li>
+        <li>房间名单 4 秒刷新时同一头像不重复加载，减少闪烁。</li>
+        <li>检查点只在溶解动画推进时写材质，减少渲染状态切换。</li>
+        <li>切车请求去重，避免旧车模型“闪回”。</li>
+      </ul>
+    </div>
+    <div class="card">
+      <h4>手感与反馈</h4>
+      <ul>
+        <li>远端车同步位置与旋转，转向/坡度姿态不再依赖本地物理猜测。</li>
+        <li>手柄轴只在变化时上报，远端车不再因重复操作包抖动。</li>
+        <li>空格加速改为按下/抬起各一次，避免持续按键刷包。</li>
+        <li>远端漂移由操作事件驱动，松开后保留 0.5s 尾焰/拖尾收尾。</li>
+        <li>本地屏幕模糊与轮胎音只由自己的漂移触发，不被远端车干扰。</li>
+        <li>腾空震动/抖屏按 8Hz 触发，减少持续嗡鸣与晕动。</li>
+        <li>完赛后继续上报位置，远端车不会在 4 秒后突然消失。</li>
+      </ul>
+    </div>
+  </div>
+
+  <h3 id="perf-verify">12.3 验证与边界</h3>
+  <ul>
+    <li><b>已验证：</b>客户端 193 个 <span class="mono">Scripts</span>、3 个 <span class="mono">EasyObjectsFade</span> 文件、2 个 <span class="mono">HotUpdate</span> 文件通过 Roslyn C# 9 语法检查（0 失败）；未在 Unity 编辑器中编译或运行。</li>
+    <li><b>已完成：</b>远端车改为 kinematic，不再跑地面射线与施力；状态包新增旋转，远端按位置+旋转指数插值；漂移表现改由 <span class="mono">PlayerOperat</span> 事件驱动，并加 0.5s 尾焰收尾。</li>
+    <li><b>未做：</b><span class="mono">MotionBlurEffects</span> 使用 <span class="mono">OnRenderImage</span>，在 URP 下本身不生效；本轮未改成 RendererFeature，避免引入渲染管线风险。</li>
+    <li><b>可选下一步：</b>把 <span class="mono">EasyObjectsFade</span> 的 <span class="mono">RaycastAll</span> 改为 <span class="mono">RaycastNonAlloc</span>；为 <span class="mono">PostPlayerStateMsgCommand</span> 复用 <span class="mono">StringBuilder</span>；在真机上用 Profiler 复测 GC 与帧时间。</li>
+  </ul>
+</section>
+
+</div>
+</main>
+
+<script>
+(function () {
+  var toc = document.getElementById('toc');
+  var links = Array.prototype.slice.call(toc.querySelectorAll('a[data-target]'));
+  var items = links.map(function (a) {
+    return { link: a, el: document.getElementById(a.getAttribute('data-target')) };
+  }).filter(function (x) { return !!x.el; });
+
+  var progress = document.querySelector('#progress i');
+  var toTop = document.getElementById('toTop');
+  var navToggle = document.getElementById('navToggle');
+  var overlay = document.getElementById('overlay');
+  var ticking = false;
+
+  function setActive() {
+    var y = window.scrollY + 110;
+    var current = items[0];
+    for (var i = 0; i < items.length; i++) {
+      if (items[i].el.offsetTop <= y) current = items[i];
+    }
+    links.forEach(function (a) { a.classList.remove('active', 'parent'); });
+    if (!current) return;
+    current.link.classList.add('active');
+
+    var parentId = current.link.getAttribute('data-parent');
+    if (parentId) {
+      var p = links.filter(function (a) { return a.getAttribute('data-target') === parentId; })[0];
+      if (p) p.classList.add('parent');
+    }
+
+    var doc = document.documentElement;
+    var max = doc.scrollHeight - window.innerHeight;
+    var pct = max > 0 ? (window.scrollY / max) * 100 : 0;
+    if (progress) progress.style.width = Math.min(100, Math.max(0, pct)) + '%';
+    if (toTop) toTop.style.display = window.scrollY > 600 ? 'flex' : 'none';
+
+    // 只滚动目录容器本身，避免带动整页
+    if (window.innerWidth > 980) {
+      var lr = current.link.getBoundingClientRect();
+      var cr = toc.getBoundingClientRect();
+      if (lr.top < cr.top + 8) {
+        toc.scrollTop += lr.top - cr.top - 8;
+      } else if (lr.bottom > cr.bottom - 8) {
+        toc.scrollTop += lr.bottom - cr.bottom + 8;
+      }
+    }
+  }
+
+  function onScroll() {
+    if (ticking) return;
+    ticking = true;
+    window.requestAnimationFrame(function () {
+      setActive();
+      ticking = false;
+    });
+  }
+
+  window.addEventListener('scroll', onScroll, { passive: true });
+  window.addEventListener('resize', onScroll);
+  setActive();
+
+  // 平滑跳转 + 窄屏自动收起
+  links.forEach(function (a) {
+    a.addEventListener('click', function (e) {
+      var id = a.getAttribute('data-target');
+      var target = document.getElementById(id);
+      if (!target) return;
+      e.preventDefault();
+      target.scrollIntoView({ behavior: 'smooth', block: 'start' });
+      history.replaceState(null, '', '#' + id);
+      document.body.classList.remove('nav-open');
+    });
+  });
+
+  // 抽屉
+  function toggleNav(open) {
+    if (open === undefined) open = !document.body.classList.contains('nav-open');
+    document.body.classList.toggle('nav-open', open);
+  }
+  if (navToggle) navToggle.addEventListener('click', function () { toggleNav(); });
+  if (overlay) overlay.addEventListener('click', function () { toggleNav(false); });
+  document.addEventListener('keydown', function (e) {
+    if (e.key === 'Escape') toggleNav(false);
+  });
+
+  if (toTop) toTop.addEventListener('click', function () {
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  });
+
+  // 代码复制
+  document.querySelectorAll('.code').forEach(function (box) {
+    var btn = box.querySelector('.copy');
+    var code = box.querySelector('pre code');
+    if (!btn || !code) return;
+    btn.addEventListener('click', function () {
+      var text = code.innerText;
+      var done = function () {
+        var old = btn.textContent;
+        btn.textContent = '已复制';
+        setTimeout(function () { btn.textContent = old; }, 1200);
+      };
+      if (navigator.clipboard && navigator.clipboard.writeText) {
+        navigator.clipboard.writeText(text).then(done, function () {});
+      } else {
+        var ta = document.createElement('textarea');
+        ta.value = text;
+        ta.style.position = 'fixed';
+        ta.style.opacity = '0';
+        document.body.appendChild(ta);
+        ta.select();
+        try { document.execCommand('copy'); done(); } catch (err) {}
+        document.body.removeChild(ta);
+      }
+    });
+  });
+
+  // 深链定位
+  if (location.hash) {
+    var t = document.getElementById(location.hash.slice(1));
+    if (t) setTimeout(function () { t.scrollIntoView({ block: 'start' }); }, 60);
+  }
+})();
+</script>
+</body>
+</html>
