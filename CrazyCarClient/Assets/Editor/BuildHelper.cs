@@ -1,4 +1,4 @@
-﻿using System.Threading;
+﻿﻿using System.Threading;
 using System.Threading.Tasks;
 using LitJson;
 using System.Collections;
@@ -28,11 +28,18 @@ public static class BuildHelper {
     }
 
     public static void BuildBundleToAsset() {
+#if UNITY_MINIGAME || UNITY_WEBGL
+        // WebGL/小游戏不支持 HybridCLR 的运行时 Assembly.Load；LoginUI 已移入 Main 程序集
+        Debug.Log("Skip HybridCLR hot-update DLL for WebGL/MiniGame.");
+        AddressableAssetSettings.BuildPlayerContent();
+        return;
+#else
         Debug.Log("Build HotUpdate DLL......");
         PrebuildCommand.GenerateAll();
         CopyFilesToAssets();
         Debug.Log("BuildBundleToAsset......");
         AddressableAssetSettings.BuildPlayerContent();
+#endif
     }
     
     private static void CopyFilesToAssets() {
@@ -77,6 +84,9 @@ public static class BuildHelper {
                 break;
             case "TestServer":
                 sType = ServerType.TestServer;
+                break;
+            case "MiniGame":
+                sType = ServerType.MiniGame;
                 break;
             default:
                 break;
