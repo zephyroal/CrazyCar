@@ -49,13 +49,15 @@ public class MatchRoomWebSocket {
     private int curUid;
     private int curMap;
     private String roomId = "";
-    
+    // 是否已经通过 token 完成身份绑定
+    private boolean bound = false;
+
     // id = uid + "," + room_id
     @OnOpen
     public void onOpen(Session WebSocketsession, EndpointConfig config) {
         this.WebSocketsession = WebSocketsession;
-        addOnlineCount();     
-        
+        addOnlineCount();
+
         ApplicationContext act = ApplicationContextRegister.getApplicationContext();
         equipService = act.getBean(EquipService.class);
         matchRecordService = act.getBean(MatchRecordService.class);
@@ -63,32 +65,38 @@ public class MatchRoomWebSocket {
         userService = act.getBean(UserService.class);
         log.info("Match Room onOpen, num = " + getOnlineCount());
     }
- 
+
 
     @OnClose
     public void onClose() {
         if (!id.isEmpty()) {
-            if (MatchRoomWebSocket.roomMap.containsKey(roomId)){
-                for(int i = 0;i < MatchRoomWebSocket.roomMap.get(roomId).size(); i ++){
-                    // 退出房间
-                    if(MatchRoomWebSocket.roomMap.get(roomId).get(i).getUid() == curUid){
-                        MatchRoomWebSocket.roomMap.get(roomId).remove(i);
-                        if(MatchRoomWebSocket.roomMap.get(roomId).isEmpty()){
-                            MatchRoomWebSocket.roomMap.remove(roomId);
-                        }
-                        break;
-                    }
-                }
-                log.info("onClose : " + MatchRoomWebSocket.roomMap.size());
-            } 
-            webSocketSet.remove(id); 
+            removeFromRoom();
+            webSocketSet.remove(id);
             id = "";
-            subOnlineCount();           
-            log.info("Match Room onClose, roomId = " + roomId + " num"+ getOnlineCount());
+            subOnlineCount();
+            log.info("Match Room onClose, roomId = " + roomId + " num" + getOnlineCount());
+        } else {
+            subOnlineCount();
         }
     }
- 
-    // todo: 加入一个Dispatcher，使用Dispatcher进行消息分发，与token验证
+
+    private void removeFromRoom() {
+        if (!roomMap.containsKey(roomId)) {
+            return;
+        }
+        ArrayList<RespMatchRoomPlayer> players = roomMap.get(roomId);
+        for (int i = 0; i < players.size(); i++) {
+            if (players.get(i).getUid() == curUid) {
+                players.remove(i);
+                break;
+            }
+        }
+        if (players.isEmpty()) {
+            roomMap.remove(roomId);
+        }
+    }
+
+    // todo: 加入一个Dispatcher，使用Dispatcher进行消息分发
     @OnMessage
     public void onMessage(String message, Session session) {
         log.info("Match Room onMessage : " + message);
@@ -102,65 +110,122 @@ public class MatchRoomWebSocket {
             onExitRoom();
         } else if (msgType == Util.msgType.MatchRoomStart) {
             onStartRoom(req);
-        } else if (req.getMsg_type()  == Util.msgType.MatchRoomStatus) {
-            onStatusRoom(req);
+        } else if (msgType == Util.msgType.MatchRoomStatus) {
+            onStatusRoom();
         }
     }
 
     private void onCreateRoom(ReqRoomMsg req) {
-        curUid = req.getUid();
-        roomId = req.getRoom_id();
-        id = curUid + "," + roomId;
-        webSocketSet.put(id, this);
-        RespRoomMsg resp = getBasicRespRoomMsg();
+        RespRoomMsg resp = new RespRoomMsg();
         resp.setMsg_type(Util.msgType.MatchRoomCreate);
-        if(!Util.isLegalToken(req.getToken())){
-            resp.setCode(ResultCode.RC423.getCode());
-        } else if (MatchRoomWebSocket.roomMap.containsKey(roomId)){
+        resp.setUid(req.getUid());
+        resp.setRoom_id(req.getRoom_id());
+        if (bound) {
             resp.setCode(ResultCode.RC421.getCode());
-        } else{
-            UserModel userModel = userService.getUserByUid(curUid);
-            RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(curUid, userModel.getEid(), true);
-            ArrayList<RespMatchRoomPlayer> list = new ArrayList<>();
-            list.add(info);
-            MatchRoomWebSocket.roomMap.put(roomId, list);
-            resp.setCode(ResultCode.RC200.getCode());
+            reply(resp);
+            return;
         }
+        if (!Util.isLegalToken(req.getToken(), Util.ROLE_PLAYER)) {
+            resp.setCode(ResultCode.RC423.getCode());
+            reply(resp);
+            return;
+        }
+        int tokenUid = Util.getUidByToken(req.getToken());
+        resp.setUid(tokenUid);
+        if (tokenUid != req.getUid() || !isValidRoomId(req.getRoom_id())) {
+            resp.setCode(ResultCode.RC421.getCode());
+            reply(resp);
+            return;
+        }
+        if (MatchRoomWebSocket.roomMap.containsKey(req.getRoom_id())) {
+            resp.setCode(ResultCode.RC421.getCode());
+            reply(resp);
+            return;
+        }
+
+        bind(tokenUid, req.getRoom_id());
+        UserModel userModel = userService.getUserByUid(curUid);
+        RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(curUid, userModel.getEid(), true);
+        ArrayList<RespMatchRoomPlayer> list = new ArrayList<>();
+        list.add(info);
+        MatchRoomWebSocket.roomMap.put(roomId, list);
+        resp.setCode(ResultCode.RC200.getCode());
         log.info("OnCreateRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
     }
 
     private void onJoinRoom(ReqRoomMsg req) {
-        curUid = req.getUid();
-        roomId = req.getRoom_id();
-        id = curUid + "," + roomId;
-        webSocketSet.put(id, this);
-        String token = req.getToken();
-        RespRoomMsg resp = getBasicRespRoomMsg();
+        RespRoomMsg resp = new RespRoomMsg();
         resp.setMsg_type(Util.msgType.MatchRoomJoin);
-        if(!Util.isLegalToken(token)){
-            resp.setCode(ResultCode.RC423.getCode());
-        } else if (!MatchRoomWebSocket.roomMap.containsKey(roomId)){
-            resp.setCode(ResultCode.RC404.getCode());
-        } else if (MatchRoomWebSocket.roomMap.get(roomId).size() >= maxNum){
-            resp.setCode(ResultCode.RC423.getCode());
-        } else{
-            UserModel userModel = userService.getUserByUid(curUid);
-            RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(curUid, userModel.getEid(), false);
-            MatchRoomWebSocket.roomMap.get(roomId).add(info);
-            resp.setCode(ResultCode.RC200.getCode());
+        resp.setUid(req.getUid());
+        resp.setRoom_id(req.getRoom_id());
+        if (bound) {
+            resp.setCode(ResultCode.RC421.getCode());
+            reply(resp);
+            return;
         }
+        if (!Util.isLegalToken(req.getToken(), Util.ROLE_PLAYER)) {
+            resp.setCode(ResultCode.RC423.getCode());
+            reply(resp);
+            return;
+        }
+        int tokenUid = Util.getUidByToken(req.getToken());
+        resp.setUid(tokenUid);
+        if (tokenUid != req.getUid() || !isValidRoomId(req.getRoom_id())) {
+            resp.setCode(ResultCode.RC421.getCode());
+            reply(resp);
+            return;
+        }
+        if (!MatchRoomWebSocket.roomMap.containsKey(req.getRoom_id())) {
+            resp.setCode(ResultCode.RC404.getCode());
+            reply(resp);
+            return;
+        }
+        if (MatchRoomWebSocket.roomMap.get(req.getRoom_id()).size() >= maxNum) {
+            resp.setCode(ResultCode.RC423.getCode());
+            reply(resp);
+            return;
+        }
+
+        bind(tokenUid, req.getRoom_id());
+        UserModel userModel = userService.getUserByUid(curUid);
+        RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(curUid, userModel.getEid(), false);
+        MatchRoomWebSocket.roomMap.get(roomId).add(info);
+        resp.setCode(ResultCode.RC200.getCode());
         log.info("onJoinRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
     }
 
-    private void onStatusRoom(ReqRoomMsg req) {
-        String roomId = req.getRoom_id();
+    private void reply(RespRoomMsg resp) {
+        try {
+            log.info("reply : " + JSONUtil.toJsonStr(resp));
+            sendMessage(JSONUtil.toJsonStr(resp));
+        } catch (IOException e) {
+            log.info("Match Room reply failed: " + e.getMessage());
+        }
+    }
+
+    private void bind(int uid, String roomId) {
+        this.curUid = uid;
+        this.roomId = roomId;
+        this.id = uid + "," + roomId;
+        this.bound = true;
+        webSocketSet.put(id, this);
+    }
+
+    private boolean isValidRoomId(String roomId) {
+        return roomId != null && roomId.length() == 4;
+    }
+
+    private void onStatusRoom() {
+        if (!bound) {
+            return;
+        }
         RespRoomMsg resp = getBasicRespRoomMsg();
         resp.setMsg_type(Util.msgType.MatchRoomStatus);
-        if (!MatchRoomWebSocket.roomMap.containsKey(roomId)){
+        if (!MatchRoomWebSocket.roomMap.containsKey(roomId)) {
             resp.setCode(ResultCode.RC404.getCode());
-        } else{              
+        } else {
             JSONArray jsonArray = new JSONArray();
             playerLists = MatchRoomWebSocket.roomMap.get(roomId);
             jsonArray.addAll(playerLists);
@@ -172,11 +237,14 @@ public class MatchRoomWebSocket {
     }
 
     private void onExitRoom() {
+        if (!bound) {
+            return;
+        }
         RespRoomMsg resp = getBasicRespRoomMsg();
         resp.setMsg_type(Util.msgType.MatchRoomExit);
-        if (!MatchRoomWebSocket.roomMap.containsKey(roomId)){
+        if (!MatchRoomWebSocket.roomMap.containsKey(roomId)) {
             resp.setCode(ResultCode.RC404.getCode());
-        } else{
+        } else {
             RespExitRoom data = new RespExitRoom();
             data.setExit_uid(curUid);
             JSONArray jsonArray = new JSONArray();
@@ -186,42 +254,70 @@ public class MatchRoomWebSocket {
                 if (curUid != playerList.getUid()) {
                     jsonArray.add(playerList);
                 }
-            }		
+            }
             data.setPlayers(jsonArray);
             resp.setData(data);
             resp.setCode(ResultCode.RC200.getCode());
         }
         log.info("onExitRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
+
+        removeFromRoom();
+        webSocketSet.remove(id);
+        bound = false;
+        id = "";
     }
 
     private void onStartRoom(ReqRoomMsg req) {
-        String roomId = req.getRoom_id();
-        int mapCid = req.getCid();
-        MatchClassModel infoModel = matchClassService.createOneMatch(mapCid, roomId);
+        if (!bound) {
+            return;
+        }
         RespRoomMsg resp = getBasicRespRoomMsg();
         resp.setMsg_type(Util.msgType.MatchRoomStart);
-        if (!MatchRoomWebSocket.roomMap.containsKey(roomId)){
+        if (!MatchRoomWebSocket.roomMap.containsKey(roomId)) {
             resp.setCode(ResultCode.RC404.getCode());
-        } else{
-            resp.setData(infoModel);
-            resp.setCode(ResultCode.RC200.getCode());
+        } else if (!isHouseOwner()) {
+            resp.setCode(ResultCode.RC403.getCode());
+        } else if (req.getCid() <= 0) {
+            resp.setCode(ResultCode.RC421.getCode());
+        } else {
+            int mapCid = req.getCid();
+            MatchClassModel infoModel = matchClassService.createOneMatch(mapCid, roomId);
+            if (infoModel == null) {
+                resp.setCode(ResultCode.RC404.getCode());
+            } else {
+                resp.setData(infoModel);
+                resp.setCode(ResultCode.RC200.getCode());
+            }
         }
         log.info("onStartRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
     }
 
-    public void sendToUser(String message, String roomId) {  	
+    private boolean isHouseOwner() {
+        ArrayList<RespMatchRoomPlayer> players = MatchRoomWebSocket.roomMap.get(roomId);
+        if (players == null || players.isEmpty()) {
+            return false;
+        }
+        for (RespMatchRoomPlayer player : players) {
+            if (player.getUid() == curUid) {
+                return player.isHouseOwner();
+            }
+        }
+        return false;
+    }
+
+    public void sendToUser(String message, String roomId) {
         //String now = getNowTime();
     	for (String key : webSocketSet.keySet()) {
           try {
         	  if (key.split(",")[1].equals(roomId)){
         		  webSocketSet.get(key).sendMessage(message);
-        	  }              
+        	  }
           } catch (IOException e) {
               log.info("Match Room sendToUser " + e.getMessage());
           }
-       }     
+       }
     }
 
     @OnError

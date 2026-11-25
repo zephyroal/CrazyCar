@@ -11,6 +11,8 @@ import org.springframework.web.bind.annotation.RequestMapping;
 import org.springframework.web.bind.annotation.RestController;
 
 import com.backblaze.erasure.fec.Snmp;
+import com.tastsong.crazycar.config.ApplicationContextRegister;
+import com.tastsong.crazycar.service.PlaySessionService;
 import com.tastsong.crazycar.utils.Util;
 
 import cn.hutool.json.JSONObject;
@@ -28,14 +30,15 @@ import lombok.extern.slf4j.Slf4j;
 @Slf4j
 @RequestMapping(value = "/v2/KCP")
 public class KCPRttController extends HttpServlet implements KcpListener {
-    private boolean isInit = false;
+    private static boolean isInit = false;
     private static int onlineCount = 0;
     private static final ConcurrentHashMap<String, Ukcp> kcpSet = new ConcurrentHashMap<>();
-    private static final ConcurrentHashMap<String, JSONObject> createPlayerMsgMap = new ConcurrentHashMap<String, JSONObject>();
-
-    private Ukcp uKcp;
-    // 当前发消息的人员编号
-    private String id = "";
+    private static final ConcurrentHashMap<String, JSONObject> createPlayerMsgMap = new ConcurrentHashMap<>();
+    // Ukcp -> 绑定身份。监听器实例是共享的，不能再用实例字段保存“当前连接”
+    private static final ConcurrentHashMap<Ukcp, BoundPlayer> boundPlayers = new ConcurrentHashMap<>();
+    // 已计数连接：即使未通过鉴权就断开，也要正确回收在线数
+    private static final java.util.Set<Ukcp> connected = ConcurrentHashMap.newKeySet();
+    private volatile PlaySessionService playSessionService;
 
     /**
      * @see HttpServlet#HttpServlet()
@@ -44,13 +47,25 @@ public class KCPRttController extends HttpServlet implements KcpListener {
         super();
     }
 
+    private static class BoundPlayer {
+        final int uid;
+        final int cid;
+
+        BoundPlayer(int uid, int cid) {
+            this.uid = uid;
+            this.cid = cid;
+        }
+    }
+
     @PostMapping(value = "/RttServer")
     public Object doGet() throws Exception {
         JSONObject data = new JSONObject();
-        if (!isInit) {
-            initKCP();
-            log.info("KCPRttController KCP initKCP");
-            isInit = true;
+        synchronized (KCPRttController.class) {
+            if (!isInit) {
+                initKCP();
+                log.info("KCPRttController KCP initKCP");
+                isInit = true;
+            }
         }
         data.putOpt("KCP", "KCP");
         return data;
@@ -74,8 +89,10 @@ public class KCPRttController extends HttpServlet implements KcpListener {
     @Override
     public void onConnected(Ukcp uKcp) {
         onlineCount++;
+        connected.add(uKcp);
+        playSessionService = ApplicationContextRegister.getApplicationContext()
+                .getBean(PlaySessionService.class);
         log.info("Connected onlineCount = " + onlineCount);
-        this.uKcp = uKcp;
     }
 
     @Override
@@ -83,23 +100,54 @@ public class KCPRttController extends HttpServlet implements KcpListener {
         byte[] bytes = new byte[buf.readableBytes()];
         buf.getBytes(buf.readerIndex(), bytes);
         JSONObject sendMsg = new JSONObject(buf.toString(CharsetUtil.UTF_8));
-        int msgType = sendMsg.getInt("msg_type");
+        Integer typeValue = sendMsg.getInt("msg_type");
+        int msgType = typeValue == null ? -1 : typeValue;
+
+        BoundPlayer bound = boundPlayers.get(kcp);
+        if (bound == null) {
+            // 首包必须带 token 完成绑定
+            if (msgType != Util.msgType.CreatePlayer
+                    || !Util.isLegalToken(sendMsg.getStr("token"), Util.ROLE_PLAYER)) {
+                log.info("KCP reject unauthenticated connection");
+                kcp.close();
+                return;
+            }
+            int uid = Util.getUidByToken(sendMsg.getStr("token"));
+            Integer cidValue = sendMsg.getInt("cid");
+            int cid = cidValue == null ? -1 : cidValue;
+            if (uid <= 0 || cid <= 0) {
+                kcp.close();
+                return;
+            }
+            if (playSessionService == null
+                    || playSessionService.findOpen(uid, cid, PlaySessionService.GAME_MATCH) == null) {
+                log.info("KCP reject: no open play session for uid={}, cid={}", uid, cid);
+                kcp.close();
+                return;
+            }
+            bound = new BoundPlayer(uid, cid);
+            boundPlayers.put(kcp, bound);
+            kcpSet.put(uid + "," + cid, kcp);
+        }
+
+        // 忽略消息体里的 uid/cid，统一使用连接绑定的值
+        sendMsg.set("uid", bound.uid);
+        sendMsg.set("cid", bound.cid);
+
         if (msgType == Util.msgType.CreatePlayer) {
-            onCreatePlayer(sendMsg);
+            onCreatePlayer(sendMsg, bound);
         } else {
             sendToUser(sendMsg);
         }
     }
 
-    private void onCreatePlayer(JSONObject data) {
-        int uid = data.getInt("uid");
-        int cid = data.getInt("cid");
-        id = uid + "," + cid;
-        log.info("Match onOpen id = " + id);
-        kcpSet.put(id, this.uKcp);
-        createPlayerMsgMap.put(id, data);
+    private void onCreatePlayer(JSONObject data, BoundPlayer bound) {
+        log.info("Match onCreatePlayer id = {},{}", bound.uid, bound.cid);
+        // token 只用于服务端绑定，严禁转发给其他玩家
+        data.remove("token");
+        createPlayerMsgMap.put(bound.uid + "," + bound.cid, data);
         for (String key : createPlayerMsgMap.keySet()) {
-            if (key.split(",")[1].equals(Convert.toStr(cid))) {
+            if (key.split(",")[1].equals(Convert.toStr(bound.cid))) {
                 sendToUser(createPlayerMsgMap.get(key));
             }
         }
@@ -127,11 +175,15 @@ public class KCPRttController extends HttpServlet implements KcpListener {
     public void handleClose(Ukcp uKcp) {
         log.info("handleClose " + Snmp.snmp.toString());
         Snmp.snmp = new Snmp();
-        if (!id.isEmpty()) {
-            kcpSet.remove(id);  //从set中删除
+        BoundPlayer bound = boundPlayers.remove(uKcp);
+        if (bound != null) {
+            String id = bound.uid + "," + bound.cid;
+            kcpSet.remove(id);
             createPlayerMsgMap.remove(id);
-            onlineCount--;           //在线数减1
-            log.info("onclose sum = " + onlineCount);
         }
+        if (connected.remove(uKcp)) {
+            onlineCount--;
+        }
+        log.info("onclose sum = " + onlineCount);
     }
 }

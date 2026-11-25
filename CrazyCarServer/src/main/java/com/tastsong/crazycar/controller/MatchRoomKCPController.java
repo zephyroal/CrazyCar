@@ -44,23 +44,37 @@ public class MatchRoomKCPController extends HttpServlet implements KcpListener {
     private static boolean isInit = false;
     private static final ConcurrentHashMap<String, Ukcp> kcpSet = new ConcurrentHashMap<>();
     private static final ConcurrentHashMap<String, ArrayList<RespMatchRoomPlayer>> roomMap = new ConcurrentHashMap<String, ArrayList<RespMatchRoomPlayer>>();
+    private static final ConcurrentHashMap<Ukcp, RoomBinding> boundRooms = new ConcurrentHashMap<>();
+    private static final java.util.Set<Ukcp> connected = ConcurrentHashMap.newKeySet();
     private static int onlineCount = 0;
     private MatchClassService matchClassService;
     private UserService userService;
-    
-    private ArrayList<RespMatchRoomPlayer> playerLists = new ArrayList<RespMatchRoomPlayer>();
 
     public MatchRoomKCPController() {
         super();
     }
 
+    private static class RoomBinding {
+        final int uid;
+        final String roomId;
+        final boolean owner;
+
+        RoomBinding(int uid, String roomId, boolean owner) {
+            this.uid = uid;
+            this.roomId = roomId;
+            this.owner = owner;
+        }
+    }
+
     @PostMapping(value = "/MatchRoom")
     public Object doGet() throws Exception {
         JSONObject data = new JSONObject();
-        if (!isInit) {
-            initKCP();
-            log.info("MatchRoom KCP initKCP");
-            isInit = true;
+        synchronized (MatchRoomKCPController.class) {
+            if (!isInit) {
+                initKCP();
+                log.info("MatchRoom KCP initKCP");
+                isInit = true;
+            }
         }
         data.putOpt("KCP", "KCP");
         return data;
@@ -84,6 +98,7 @@ public class MatchRoomKCPController extends HttpServlet implements KcpListener {
     @Override
     public void onConnected(Ukcp uKcp) {
         onlineCount++;
+        connected.add(uKcp);
         ApplicationContext act = ApplicationContextRegister.getApplicationContext();
         matchClassService = act.getBean(MatchClassService.class);
         userService = act.getBean(UserService.class);
@@ -96,83 +111,130 @@ public class MatchRoomKCPController extends HttpServlet implements KcpListener {
         buf.getBytes(buf.readerIndex(), bytes);
         ReqRoomMsg req = JSONUtil.toBean(buf.toString(CharsetUtil.UTF_8), ReqRoomMsg.class);
         int msgType = req.getMsg_type();
+
+        RoomBinding binding = boundRooms.get(kcp);
+        if (binding != null) {
+            // 已绑定：忽略消息体里的 uid/room_id
+            req.setUid(binding.uid);
+            req.setRoom_id(binding.roomId);
+        }
+
         if (msgType == Util.msgType.MatchRoomCreate) {
             onCreateRoom(req, kcp);
         } else if (msgType == Util.msgType.MatchRoomJoin) {
             onJoinRoom(req, kcp);
         } else if (msgType == Util.msgType.MatchRoomExit) {
-            onExitRoom(req);
+            onExitRoom(req, kcp);
         } else if (msgType == Util.msgType.MatchRoomStart) {
-            onStartRoom(req);
+            onStartRoom(req, kcp);
         } else if (msgType == Util.msgType.MatchRoomStatus) {
-            onStatusRoom(req);
+            onStatusRoom(req, kcp);
         }
     }
 
     private void onCreateRoom(ReqRoomMsg req, Ukcp kcp) {
-        int uid = req.getUid();
         String roomId = req.getRoom_id();
-        String id = uid + "," + roomId;
-        kcpSet.put(id, kcp);
-        String token = req.getToken();
         RespRoomMsg resp = new RespRoomMsg();
         resp.setMsg_type(Util.msgType.MatchRoomCreate);
-        resp.setUid(uid);
-        if (!Util.isLegalToken(token)) {
-            resp.setCode(ResultCode.RC423.getCode());
-        } else if (MatchRoomKCPController.roomMap.containsKey(roomId)) {
+        resp.setUid(req.getUid());
+        resp.setRoom_id(roomId);
+        if (boundRooms.containsKey(kcp)) {
             resp.setCode(ResultCode.RC421.getCode());
-        } else {
-            UserModel userModel = userService.getUserByUid(uid);
-            RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(uid, userModel.getEid(), true);
-            ArrayList<RespMatchRoomPlayer> list = new ArrayList<>();
-            list.add(info);
-            MatchRoomKCPController.roomMap.put(roomId, list);
-            resp.setCode(ResultCode.RC200.getCode());
+            sendTo(kcp, resp);
+            return;
         }
+        if (!Util.isLegalToken(req.getToken(), Util.ROLE_PLAYER)) {
+            resp.setCode(ResultCode.RC423.getCode());
+            sendTo(kcp, resp);
+            return;
+        }
+        int tokenUid = Util.getUidByToken(req.getToken());
+        if (tokenUid != req.getUid() || roomId == null || roomId.length() != 4) {
+            resp.setCode(ResultCode.RC421.getCode());
+            sendTo(kcp, resp);
+            return;
+        }
+        if (MatchRoomKCPController.roomMap.containsKey(roomId)) {
+            resp.setCode(ResultCode.RC421.getCode());
+            sendTo(kcp, resp);
+            return;
+        }
+
+        bind(kcp, tokenUid, roomId, true);
+        UserModel userModel = userService.getUserByUid(tokenUid);
+        RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(tokenUid, userModel.getEid(), true);
+        ArrayList<RespMatchRoomPlayer> list = new ArrayList<>();
+        list.add(info);
+        MatchRoomKCPController.roomMap.put(roomId, list);
+        resp.setCode(ResultCode.RC200.getCode());
         log.info("OnCreateRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
     }
 
     private void onJoinRoom(ReqRoomMsg req, Ukcp kcp) {
-        int uid = req.getUid();
         String roomId = req.getRoom_id();
-        String id = uid + "," + roomId;
-        kcpSet.put(id, kcp);
-        String token = req.getToken();
         RespRoomMsg resp = new RespRoomMsg();
-        resp.setRoom_id(roomId);
-        resp.setUid(uid);
         resp.setMsg_type(Util.msgType.MatchRoomJoin);
-        int maxNum = 2;
-        if (!Util.isLegalToken(token)) {
-            resp.setCode(ResultCode.RC423.getCode());
-        } else if (!MatchRoomKCPController.roomMap.containsKey(roomId)) {
-            resp.setCode(ResultCode.RC404.getCode());
-        } else if (MatchRoomKCPController.roomMap.get(roomId).size() >= maxNum) {
-            resp.setCode(ResultCode.RC423.getCode());
-        } else {
-            UserModel userModel = userService.getUserByUid(uid);
-            RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(uid, userModel.getEid(), false);
-            MatchRoomKCPController.roomMap.get(roomId).add(info);
-            resp.setCode(ResultCode.RC200.getCode());
+        resp.setUid(req.getUid());
+        resp.setRoom_id(roomId);
+        if (boundRooms.containsKey(kcp)) {
+            resp.setCode(ResultCode.RC421.getCode());
+            sendTo(kcp, resp);
+            return;
         }
+        if (!Util.isLegalToken(req.getToken(), Util.ROLE_PLAYER)) {
+            resp.setCode(ResultCode.RC423.getCode());
+            sendTo(kcp, resp);
+            return;
+        }
+        int tokenUid = Util.getUidByToken(req.getToken());
+        if (tokenUid != req.getUid() || roomId == null || roomId.length() != 4) {
+            resp.setCode(ResultCode.RC421.getCode());
+            sendTo(kcp, resp);
+            return;
+        }
+        if (!MatchRoomKCPController.roomMap.containsKey(roomId)) {
+            resp.setCode(ResultCode.RC404.getCode());
+            sendTo(kcp, resp);
+            return;
+        }
+        int maxNum = 2;
+        if (MatchRoomKCPController.roomMap.get(roomId).size() >= maxNum) {
+            resp.setCode(ResultCode.RC423.getCode());
+            sendTo(kcp, resp);
+            return;
+        }
+
+        bind(kcp, tokenUid, roomId, false);
+        UserModel userModel = userService.getUserByUid(tokenUid);
+        RespMatchRoomPlayer info = matchClassService.toRespMatchRoom(tokenUid, userModel.getEid(), false);
+        MatchRoomKCPController.roomMap.get(roomId).add(info);
+        resp.setCode(ResultCode.RC200.getCode());
         log.info("onJoinRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
     }
 
-    private void onStatusRoom(ReqRoomMsg req) {
-        String roomId = req.getRoom_id();
+    private void bind(Ukcp kcp, int uid, String roomId, boolean owner) {
+        boundRooms.put(kcp, new RoomBinding(uid, roomId, owner));
+        kcpSet.put(uid + "," + roomId, kcp);
+    }
+
+    private void onStatusRoom(ReqRoomMsg req, Ukcp kcp) {
+        RoomBinding binding = boundRooms.get(kcp);
+        if (binding == null) {
+            return;
+        }
+        String roomId = binding.roomId;
         RespRoomMsg resp = new RespRoomMsg();
         resp.setRoom_id(roomId);
-        resp.setUid(req.getUid());
+        resp.setUid(binding.uid);
         resp.setMsg_type(Util.msgType.MatchRoomStatus);
         if (!MatchRoomKCPController.roomMap.containsKey(roomId)) {
             resp.setCode(ResultCode.RC404.getCode());
         } else {
             JSONArray jsonArray = new JSONArray();
-            playerLists = MatchRoomKCPController.roomMap.get(roomId);
-            jsonArray.addAll(playerLists);
+            ArrayList<RespMatchRoomPlayer> players = MatchRoomKCPController.roomMap.get(roomId);
+            jsonArray.addAll(players);
             resp.setData(jsonArray);
             resp.setCode(ResultCode.RC200.getCode());
         }
@@ -180,24 +242,26 @@ public class MatchRoomKCPController extends HttpServlet implements KcpListener {
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
     }
 
-    private void onExitRoom(ReqRoomMsg req) {
-        int uid = req.getUid();
-        String roomId = req.getRoom_id();
-        String id = uid + "," + roomId;
+    private void onExitRoom(ReqRoomMsg req, Ukcp kcp) {
+        RoomBinding binding = boundRooms.get(kcp);
+        if (binding == null) {
+            return;
+        }
+        String roomId = binding.roomId;
         RespRoomMsg resp = new RespRoomMsg();
         resp.setRoom_id(roomId);
-        resp.setUid(req.getUid());
+        resp.setUid(binding.uid);
         resp.setMsg_type(Util.msgType.MatchRoomExit);
         if (!MatchRoomKCPController.roomMap.containsKey(roomId)) {
             resp.setCode(ResultCode.RC404.getCode());
         } else {
             RespExitRoom data = new RespExitRoom();
-            data.setExit_uid(uid);
+            data.setExit_uid(binding.uid);
             JSONArray jsonArray = new JSONArray();
-            playerLists = MatchRoomKCPController.roomMap.get(roomId);
+            ArrayList<RespMatchRoomPlayer> players = MatchRoomKCPController.roomMap.get(roomId);
             // 不能在此处删除此Player在roomMap的数据，因为一会还需要发送给此玩家发消息
-            for (RespMatchRoomPlayer playerList : playerLists) {
-                if (uid != playerList.getUid()) {
+            for (RespMatchRoomPlayer playerList : players) {
+                if (binding.uid != playerList.getUid()) {
                     jsonArray.add(playerList);
                 }
             }
@@ -207,25 +271,47 @@ public class MatchRoomKCPController extends HttpServlet implements KcpListener {
         }
         log.info("onExitRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
-        exitRoom(id);
+        exitRoom(kcp, binding.uid + "," + roomId);
     }
 
-    private void onStartRoom(ReqRoomMsg req) {
-        String roomId = req.getRoom_id();
-        int mapCid = req.getCid();
-        MatchClassModel infoModel = matchClassService.createOneMatch(mapCid, roomId);
+    private void onStartRoom(ReqRoomMsg req, Ukcp kcp) {
+        RoomBinding binding = boundRooms.get(kcp);
+        if (binding == null) {
+            return;
+        }
+        String roomId = binding.roomId;
         RespRoomMsg resp = new RespRoomMsg();
         resp.setRoom_id(roomId);
-        resp.setUid(req.getUid());
+        resp.setUid(binding.uid);
         resp.setMsg_type(Util.msgType.MatchRoomStart);
         if (!MatchRoomKCPController.roomMap.containsKey(roomId)) {
             resp.setCode(ResultCode.RC404.getCode());
+        } else if (!binding.owner) {
+            resp.setCode(ResultCode.RC403.getCode());
+        } else if (req.getCid() <= 0) {
+            resp.setCode(ResultCode.RC421.getCode());
         } else {
-            resp.setData(infoModel);
-            resp.setCode(ResultCode.RC200.getCode());
+            int mapCid = req.getCid();
+            MatchClassModel infoModel = matchClassService.createOneMatch(mapCid, roomId);
+            if (infoModel == null) {
+                resp.setCode(ResultCode.RC404.getCode());
+            } else {
+                resp.setData(infoModel);
+                resp.setCode(ResultCode.RC200.getCode());
+            }
         }
         log.info("onStartRoom : " + JSONUtil.toJsonStr(resp));
         sendToUser(JSONUtil.toJsonStr(resp), roomId);
+    }
+
+    private void sendTo(Ukcp kcp, RespRoomMsg resp) {
+        try {
+            log.info("reply : " + JSONUtil.toJsonStr(resp));
+            byte[] bytes = JSONUtil.toJsonStr(resp).getBytes(CharsetUtil.UTF_8);
+            kcp.write(Unpooled.wrappedBuffer(bytes));
+        } catch (Exception e) {
+            log.info("MatchRoom KCP reply failed: " + e.getMessage());
+        }
     }
 
     private void sendToUser(String message, String roomId) {
@@ -247,15 +333,17 @@ public class MatchRoomKCPController extends HttpServlet implements KcpListener {
     public void handleClose(Ukcp uKcp) {
         log.info("handleClose " + Snmp.snmp.toString());
         Snmp.snmp = new Snmp();
-        for (String key : kcpSet.keySet()) {
-            if(kcpSet.get(key) == uKcp){
-                exitRoom(key);
-            }
+        RoomBinding binding = boundRooms.get(uKcp);
+        if (binding != null) {
+            exitRoom(uKcp, binding.uid + "," + binding.roomId);
+        }
+        if (connected.remove(uKcp)) {
+            onlineCount--;
         }
         log.info("onClose");
     }
 
-    private void exitRoom(String id){
+    private void exitRoom(Ukcp kcp, String id){
         int curUid = Integer.parseInt(id.split(",")[0]);
         String roomId = id.split(",")[1];
         if (MatchRoomKCPController.roomMap.containsKey(roomId)) {
@@ -271,7 +359,7 @@ public class MatchRoomKCPController extends HttpServlet implements KcpListener {
             log.info("exitRoom id = : " + id);
         }
         kcpSet.remove(id);
-        onlineCount--; // 在线数减1
-        log.info("onclose sum = " + onlineCount);
+        boundRooms.remove(kcp);
+        log.info("exitRoom sum = " + onlineCount);
     }
 }

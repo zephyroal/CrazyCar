@@ -15,11 +15,18 @@ import lombok.extern.slf4j.Slf4j;
 import java.io.IOException;
 import java.util.concurrent.ConcurrentHashMap;
 
-@ServerEndpoint("/websocket/TimeTrialWebSocket/{id}")
+/**
+ * 历史遗留的计时赛实时通道。
+ *
+ * 客户端 TimeTrialNet 中的连接逻辑已整段注释，计时赛实际为本地 + AI 玩法；
+ * 该端点没有 token 校验，保留注册只会扩大攻击面，因此这里停用（不注册为 ServerEndpoint）。
+ * 如未来恢复联网计时赛，请参照 MatchWebSocket 的首包 token 绑定方式实现鉴权。
+ */
+// @ServerEndpoint("/websocket/TimeTrialWebSocket/{id}")
+// @Component
 @Data
 @Slf4j
 @NoArgsConstructor
-@Component
 public class TimeTrialWebSocket {
     //静态变量，用来记录当前在线连接数。应该把它设计成线程安全的。
    private static int onlineCount = 0;
