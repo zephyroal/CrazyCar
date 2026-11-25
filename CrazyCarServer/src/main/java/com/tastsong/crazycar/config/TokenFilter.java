@@ -35,26 +35,31 @@ public class TokenFilter implements Filter{
     public void doFilter(ServletRequest servletRequest, ServletResponse servletResponse, FilterChain filterChain) throws IOException, ServletException {
         HttpServletResponse response = (HttpServletResponse) servletResponse;
         HttpServletRequest request = (HttpServletRequest) servletRequest;
-        log.info("TokenFilter, URL:{}", request.getRequestURI());      
+        log.info("TokenFilter, URL:{}", request.getRequestURI());
         String token = request.getHeader(Util.TOKEN);
         if (token == null || token.isEmpty()) {
             log.info("missing Token,or interface error:{}", request.getRequestURI());
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            PrintWriter writer = response.getWriter();
-            writer.print(JSONUtil.toJsonStr(Result.failure(ResultCode.RC203)));
+            reject(response, ResultCode.RC203);
             return;
         }
 
-        if (!Util.isLegalToken(token)) {
-            log.info("illegality URL:{}", request.getRequestURI());
-            response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
-            PrintWriter writer = response.getWriter();
-            writer.print(JSONUtil.toJsonStr(Result.failure(ResultCode.RC204)));
+        // 后台接口必须使用管理员令牌；其余 v2 接口必须是玩家令牌，避免两种身份互相通用
+        boolean adminApi = request.getRequestURI().contains("/Background/");
+        String requiredRole = adminApi ? Util.ROLE_ADMIN : Util.ROLE_PLAYER;
+        if (!Util.isLegalToken(token, requiredRole)) {
+            log.info("illegality or wrong role, URL:{}", request.getRequestURI());
+            reject(response, ResultCode.RC204);
             return;
         }
 
         log.info("legal URL:{}", request.getRequestURI());
         filterChain.doFilter(servletRequest, servletResponse);
+    }
+
+    private void reject(HttpServletResponse response, ResultCode code) throws IOException {
+        response.setStatus(HttpServletResponse.SC_METHOD_NOT_ALLOWED);
+        PrintWriter writer = response.getWriter();
+        writer.print(JSONUtil.toJsonStr(Result.failure(code)));
     }
 
     @Override

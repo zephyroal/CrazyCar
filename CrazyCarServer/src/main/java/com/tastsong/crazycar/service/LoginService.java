@@ -3,13 +3,12 @@ package com.tastsong.crazycar.service;
 import java.util.List;
 
 import cn.hutool.core.date.DateUtil;
+import com.tastsong.crazycar.dto.resp.RespUserDetail;
 import com.tastsong.crazycar.model.*;
+import com.tastsong.crazycar.utils.Util;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.stereotype.Service;
 import org.springframework.transaction.annotation.Transactional;
-
-import com.tastsong.crazycar.dto.resp.RespUserDetail;
-import com.tastsong.crazycar.utils.Util;
 
 @Service
 public class LoginService {
@@ -23,6 +22,8 @@ public class LoginService {
     private TimeTrialRecordService timeTrialRecordService;
     @Autowired
     private TimeTrialClassService timeTrialClassService;
+    @Autowired
+    private PasswordService passwordService;
 
     public RespUserDetail getUserDetail(int uid){
         RespUserDetail resp = new RespUserDetail();
@@ -32,7 +33,7 @@ public class LoginService {
         resp.setAid(userModel.getAid());
         resp.setStar(userModel.getStar());
         resp.set_vip(userModel.is_vip());
-        resp.setToken(Util.createToken(userModel.getUid()));
+        resp.setToken(Util.createToken(userModel.getUid(), Util.ROLE_PLAYER));
         resp.set_superuser(userService.isSuperuser(uid));
         resp.setTravel_times(timeTrialRecordService.getTimeTrialTimes(uid));
         resp.setAvatar_num(avatarService.getAvatarNumByUid(uid));
@@ -55,7 +56,8 @@ public class LoginService {
 
         UserModel userModel = new UserModel();
         userModel.setUser_name(userName);
-        userModel.setUser_password(password);
+        // 客户端提交的是 MD5 十六进制串，这里再套一层 BCrypt 落库
+        userModel.setUser_password(passwordService.encode(password));
         userModel.setAid(defaultAid);
         userModel.setStar(defaultStar);
         userModel.setEid(defaultEid);

@@ -15,6 +15,8 @@ import java.util.List;
 public class UserService {
     @Autowired
     private UserMapper userMapper;
+    @Autowired
+    private PasswordService passwordService;
 
     public List<UserModel> getUserList(){
         return userMapper.selectList(null);
@@ -34,7 +36,14 @@ public class UserService {
         userModel.setStar(req.getStar());
         userModel.set_vip(req.is_vip());
         userModel.setUser_name(req.getUser_name());
-        userModel.setUser_password(req.getUser_password());
+        String password = req.getUser_password();
+        if (password != null && !password.isBlank()) {
+            // 后台列表回传的是已有哈希；只有明显不是哈希的输入才按明文重新加密
+            userModel.setUser_password(passwordService.isBcrypt(password)
+                    || passwordService.isLegacyMd5(password)
+                    ? password
+                    : passwordService.encode(password));
+        }
         return userModel;
     }
 

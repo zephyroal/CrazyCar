@@ -4,6 +4,7 @@ import cn.hutool.core.date.DateUtil;
 import com.tastsong.crazycar.dto.req.ReqUpdateUserPassword;
 import com.tastsong.crazycar.dto.req.ReqUserInfo;
 import com.tastsong.crazycar.model.UserLoginRecordModel;
+import com.tastsong.crazycar.service.PasswordService;
 import com.tastsong.crazycar.service.UserLoginRecordService;
 import com.tastsong.crazycar.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
@@ -32,6 +33,8 @@ public class UserInfoController {
     private UserService userService;
     @Autowired
     private UserLoginRecordService userLoginRecordService;
+    @Autowired
+    private PasswordService passwordService;
 
     @PostMapping(value = "/GetUser")
     public Object getUserInfo(@Valid @RequestBody ReqUserInfo req) throws Exception {
@@ -48,7 +51,7 @@ public class UserInfoController {
         int uid = Util.getUidByToken(token);
         String password = req.getPassword();
         if(password.length() >= 6){
-            userService.changePassword(uid, password);
+            userService.changePassword(uid, passwordService.encode(password));
             return Result.success();
         } else {
             return Result.failure(ResultCode.RC423);

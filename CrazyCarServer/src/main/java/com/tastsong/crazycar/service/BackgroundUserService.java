@@ -18,14 +18,20 @@ import cn.hutool.json.JSONUtil;
 public class BackgroundUserService {
     @Autowired
     private AdminUserMapper adminUserMapper;
+    @Autowired
+    private PasswordService passwordService;
 
     public List<AdminUserModel> getAllUser(){
         return adminUserMapper.selectList(null);
     }
 
     public JSONArray getRoute(int uid){
-        String routes = adminUserMapper.selectById(uid).getRoutes();
-        return JSONUtil.parseArray(routes);
+        AdminUserModel adminUserModel = adminUserMapper.selectById(uid);
+        if (ObjUtil.isEmpty(adminUserModel) || adminUserModel.getRoutes() == null
+                || adminUserModel.getRoutes().isBlank()) {
+            return new JSONArray();
+        }
+        return JSONUtil.parseArray(adminUserModel.getRoutes());
     }
 
     public AdminUserModel getUserByUid(int uid){
@@ -48,6 +54,14 @@ public class BackgroundUserService {
         return adminUserMapper.insert(adminUserModel) == 1;
     }
 
+    public boolean updatePassword(int uid, String encodedPassword) {
+        AdminUserModel adminUserModel = adminUserMapper.selectById(uid);
+        if (ObjUtil.isEmpty(adminUserModel)) {
+            return false;
+        }
+        adminUserModel.setUser_password(encodedPassword);
+        return adminUserMapper.updateById(adminUserModel) > 0;
+    }
 
     public boolean updateUserRoute(int uid, String routes){
         AdminUserModel adminUserModel = adminUserMapper.selectById(uid);
@@ -61,7 +75,7 @@ public class BackgroundUserService {
     public AdminUserModel toCreateAdminUser(ReqCreateAdminUser req){
         AdminUserModel adminUserModel = new AdminUserModel();
         adminUserModel.setUser_name(req.getUser_name());
-        adminUserModel.setUser_password(req.getUser_password());
+        adminUserModel.setUser_password(passwordService.encode(req.getUser_password()));
         adminUserModel.setDes(req.getDes());
         adminUserModel.setRoutes(req.getRoutes());
         return adminUserModel;

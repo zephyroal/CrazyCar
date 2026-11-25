@@ -81,6 +81,9 @@ public class BackgroundUser {
 
     @PostMapping(value = "createRole")
     public Object createRole(@Valid @RequestBody ReqCreateAdminUser req) throws Exception {
+        if (req.getUser_password() == null || req.getUser_password().isBlank()) {
+            return Result.failure(ResultCode.RC400, "密码不能为空");
+        }
         AdminUserModel adminUserModel = backgroundUserService.toCreateAdminUser(req);
         if(backgroundUserService.isExistsUser(adminUserModel.getUser_name())){
             return Result.failure(ResultCode.RC423);

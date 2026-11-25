@@ -2,6 +2,7 @@ package com.tastsong.crazycar.controller;
 
 import com.tastsong.crazycar.dto.req.ReqLogin;
 import com.tastsong.crazycar.dto.resp.RespConfig;
+import com.tastsong.crazycar.service.PasswordService;
 import com.tastsong.crazycar.service.UserService;
 import org.springframework.beans.factory.annotation.Autowired;
 import org.springframework.context.annotation.Scope;
@@ -31,20 +32,26 @@ public class LoginController {
 	private LoginService loginService;
 	@Autowired
 	private UserService userService;
+	@Autowired
+	private PasswordService passwordService;
 
 	@PostMapping(value = "/Login")
 	public Object login(@Valid @RequestBody ReqLogin req) throws Exception {
 		String userName = req.getUserName();
 		String password = req.getPassword();
-		log.info("login : userName = " + userName + "; password  = " + password);
+		log.info("login : userName = " + userName);
 		UserModel userModel = userService.getUserByName(userName);
 		if(userModel == null){
 			return Result.failure(ResultCode.RC404);
-		} else if (password.equals(userModel.getUser_password())){
-			return loginService.getUserDetail(userModel.getUid());
-		} else{
+		}
+		if (!passwordService.matches(password, userModel.getUser_password())) {
 			return Result.failure(ResultCode.RC423);
 		}
+		// 老的无盐 MD5 在首次成功登录后自动升级为 BCrypt
+		if (passwordService.needsUpgrade(userModel.getUser_password())) {
+			userService.changePassword(userModel.getUid(), passwordService.encode(password));
+		}
+		return loginService.getUserDetail(userModel.getUid());
 	}
 
 	@GetMapping (value = "/TestJWT")
@@ -56,7 +63,7 @@ public class LoginController {
 	public Object register(@Valid @RequestBody ReqLogin req) throws Exception{
 		String userName = req.getUserName();
 		String password = req.getPassword();
-		log.info("Register : UserName = " + userName + "; password  = " + password);
+		log.info("Register : UserName = " + userName);
 		if (userService.isExistsUser(userName)){
 			return Result.failure(ResultCode.RC423);
 		} else{

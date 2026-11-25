@@ -224,7 +224,7 @@ MatchRoomStart = 7     // 开始比赛
 ### 6.3 JWT 认证
 
 - **Token 有效期**：14 小时
-- **密钥**：oeRaQQ7Wo24sDqKSX3IM9ASGmdGPmkTd9jo1QTy4b7P9Ze5
+- **签名密钥**：由环境变量 `CRAZYCAR_JWT_SECRET` 提供（至少 32 位，禁止写入仓库）
 
 ---
 
