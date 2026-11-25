@@ -383,6 +383,7 @@ details[open] summary{margin-bottom:8px}
     <a class="lv2" href="#perf-hot" data-target="perf-hot" data-parent="perf">12.1 热点与处置</a>
     <a class="lv2" href="#perf-visual" data-target="perf-visual" data-parent="perf">12.2 表现改进</a>
     <a class="lv2" href="#perf-verify" data-target="perf-verify" data-parent="perf">12.3 验证与边界</a>
+    <a class="lv2" href="#perf-render" data-target="perf-render" data-parent="perf">12.4 渲染管线与后处理</a>
   </nav>
   <div class="side-foot"><span>branch master</span><span>2026-11-25</span></div>
 </aside>
@@ -2057,6 +2058,28 @@ npm run test:unit</code></pre>
     <li><b>未做：</b><span class="mono">MotionBlurEffects</span> 使用 <span class="mono">OnRenderImage</span>，在 URP 下本身不生效；本轮未改成 RendererFeature，避免引入渲染管线风险。</li>
     <li><b>可选下一步：</b>把 <span class="mono">EasyObjectsFade</span> 的 <span class="mono">RaycastAll</span> 改为 <span class="mono">RaycastNonAlloc</span>；为 <span class="mono">PostPlayerStateMsgCommand</span> 复用 <span class="mono">StringBuilder</span>；在真机上用 Profiler 复测 GC 与帧时间。</li>
   </ul>
+
+  <h3 id="perf-render">12.4 渲染管线与后处理</h3>
+  <p>原始 URP 配置非常保守：主光逐顶点、主光阴影关闭、无附加光阴影、无后处理、相机未开 FXAA。本轮做了“先补光照与边缘，再按设备降级”的平衡。</p>
+  <div class="tw">
+  <table>
+    <thead><tr><th>项</th><th>调整</th><th>收益</th><th>代价/边界</th></tr></thead>
+    <tbody>
+      <tr><td>主光</td><td><span class="mono">PerVertex → PerPixel</span></td><td>车漆、地面明暗过渡更自然</td><td>每像素主光计算，移动端略增</td></tr>
+      <tr><td>主光阴影</td><td>开启，1024 贴图 / 40m / 1 cascade</td><td>车辆与建筑落地感、空间层次明显提升</td><td>新增 shadow pass；低端设备距离降到 25m</td></tr>
+      <tr><td>附加光</td><td>保持逐顶点，逐物体上限 4→2</td><td>夜间/霓虹场景仍可点亮，节省逐像素光</td><td>同一物体超过 2 盏附加光会被裁掉</td></tr>
+      <tr><td>低端降级</td><td><span class="mono">systemMemory ≤ 3GB</span> 或 <span class="mono">graphicsMemory ≤ 1GB</span>：阴影 25m、附加光 1、<span class="mono">renderScale 0.9</span></td><td>低端机优先保帧率</td><td>分辨率略降，画面稍软</td></tr>
+      <tr><td>抗锯齿</td><td>Game 相机启用 FXAA（Medium）</td><td>边缘更干净，成本远低于 MSAA</td><td>快速运动时轻微模糊</td></tr>
+      <tr><td>后处理</td><td>运行时全局 Volume：Bloom 0.35 / Vignette 0.18 / 对比度 +6 / 饱和度 +4</td><td>车灯、天空与金属高光更有层次</td><td>全屏 pass；可在 Inspector 关闭或调低</td></tr>
+    </tbody>
+  </table>
+  </div>
+  <div class="note">
+    <b>调参入口：</b>Game 场景 <span class="mono">ScreenEffectsController</span> 上的 <span class="mono">Runtime Post FX</span> 分组可直接改 <span class="mono">enablePostFx / enableFxaa / bloomIntensity / vignetteIntensity / contrast / saturation</span>；低端降级阈值在 <span class="mono">InitGameConfigState.ApplyDeviceQuality()</span>。
+  </div>
+  <div class="note warn">
+    <b>未验证：</b>本机没有 Unity 编辑器，以上参数只做了语法与 API 核对，没有在 Game 视图/真机上看过实际画面与帧时间。阴影距离、Bloom 强度、FXAA 是否开启建议按目标机型再做一轮 A/B。
+  </div>
 </section>
 
 </div>
